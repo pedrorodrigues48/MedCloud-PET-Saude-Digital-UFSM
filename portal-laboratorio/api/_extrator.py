@@ -143,10 +143,13 @@ _ENCHIMENTO = frozenset(
 )
 _PONTUACAO = re.compile(r"[.:;,=_|*\-–—<>·…]+")
 
-_ID_PACIENTE = re.compile(
-    r"(?:(?:id|c[oó]d(?:igo)?\.?)\s*(?:d[oa]\s*)?paciente|prontu[aá]rio)\s*(?:n[ºo°.]*)?\s*[:\-]?\s*(\d{5,8})(?!\d)",
-    re.IGNORECASE,
+_ROTULO_PACIENTE = r"(?:(?:id|c[oó]d(?:igo)?\.?)\s*(?:d[oa]\s*)?(?:paciente|medcloud)|prontu[aá]rio)\s*(?:n[ºo°.]*)?\s*[:\-]?\s*"
+_ID_PACIENTE = re.compile(_ROTULO_PACIENTE + r"(\d{5,8})(?!\d)", re.IGNORECASE)
+# Código novo do app: 28 caracteres em base32 Crockford, impresso em grupos de 4 (XXXX-XXXX-...).
+_CODIGO_PACIENTE = re.compile(
+    _ROTULO_PACIENTE + r"([0-9A-Za-z]{4}(?:[ \-]?[0-9A-Za-z]{4}){6})(?![0-9A-Za-z])", re.IGNORECASE
 )
+_CODIGO_VALIDO = re.compile(r"[0-9A-HJKMNP-TV-Z]{28}")
 
 
 def sem_acento(texto: str) -> str:
@@ -277,9 +280,18 @@ def extrair_exames(linhas: list[str]) -> list[dict]:
     return resultados
 
 
+def normalizar_codigo(texto: str) -> str | None:
+    """Mesma regra do app, do portal e do banco: maiúsculas, sem hífen/espaço, I/L→1, O→0."""
+    limpo = re.sub(r"[^0-9A-Z]", "", texto.upper()).translate(str.maketrans("ILO", "110"))
+    return limpo if _CODIGO_VALIDO.fullmatch(limpo) else None
+
+
 def extrair_id_paciente(linhas: list[str]) -> str | None:
-    """Só aceita o número quando vem com um rótulo claro de paciente."""
+    """Só aceita o código (ou o número antigo) quando vem com um rótulo claro de paciente."""
     for linha in linhas:
+        achado = _CODIGO_PACIENTE.search(linha)
+        if achado and (codigo := normalizar_codigo(achado.group(1))):
+            return codigo
         achado = _ID_PACIENTE.search(linha)
         if achado:
             return achado.group(1)
