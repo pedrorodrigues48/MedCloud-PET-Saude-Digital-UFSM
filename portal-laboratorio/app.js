@@ -53,51 +53,138 @@ function clearStatus() {
     statusDiv.style.display = 'none';
 }
 
-// Funções de Autenticação (Mock Seguro Básico)
-window.fazerLogin = function () {
-    const user = document.getElementById('userLogin').value.trim().toLowerCase();
-    const pass = document.getElementById('passLogin').value.trim();
+// ---------------------------------------------------------------------------
+// Login com Supabase Auth
+//
+// Cada pessoa do laboratório tem e-mail e senha próprios, criados no painel do
+// Supabase (Authentication > Users > Invite). As regras do banco só deixam
+// usuário logado enviar exames, então o login aqui é a proteção de verdade.
+// ---------------------------------------------------------------------------
 
-    // Verificação simples usando base64 para evitar credenciais em texto puro no código
-    // admin = YWRtaW4= | 1234 = MTIzNA==
-    if (btoa(user) === 'YWRtaW4=' && btoa(pass) === 'MTIzNA==') {
-        const loginScreen = document.getElementById('loginScreen');
-        const dashboardScreen = document.getElementById('dashboardScreen');
-        
-        loginScreen.classList.add('fade-out');
-        
-        setTimeout(() => {
-            loginScreen.style.display = 'none';
-            dashboardScreen.style.display = 'block';
-            setTimeout(() => dashboardScreen.classList.add('fade-in'), 50);
-            window.alternarPaineis();
-        }, 400);
-    } else {
-        alert("Usuário ou senha incorretos.");
-    }
+function trocarTela(mostrar) {
+    const telas = ['loginScreen', 'senhaScreen', 'dashboardScreen'];
+    telas.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('fade-in', 'fade-out');
+        el.style.display = id === mostrar ? 'block' : 'none';
+    });
+    const alvo = document.getElementById(mostrar);
+    setTimeout(() => alvo.classList.add('fade-in'), 50);
+    if (mostrar === 'dashboardScreen') window.alternarPaineis();
 }
 
-window.sair = function () {
-    const loginScreen = document.getElementById('loginScreen');
-    const dashboardScreen = document.getElementById('dashboardScreen');
-    
-    dashboardScreen.classList.remove('fade-in');
-    dashboardScreen.classList.add('fade-out');
-    
-    setTimeout(() => {
-        dashboardScreen.style.display = 'none';
-        dashboardScreen.classList.remove('fade-out');
-        
-        loginScreen.style.display = 'block';
-        setTimeout(() => {
-            loginScreen.classList.remove('fade-out');
-            loginScreen.classList.add('fade-in');
-        }, 50);
-        
-        // Limpar inputs
-        document.getElementById('userLogin').value = '';
+function avisoLogin(texto, tipo = 'error') {
+    const el = document.getElementById('avisoLogin');
+    el.textContent = texto;
+    el.className = texto ? `aviso-login aviso-${tipo}` : 'aviso-login';
+    el.style.display = texto ? 'block' : 'none';
+}
+
+function mostrarUsuario(sessao) {
+    const el = document.getElementById('usuarioLogado');
+    if (el) el.textContent = sessao?.user?.email || '';
+}
+
+window.fazerLogin = async function () {
+    const email = document.getElementById('userLogin').value.trim();
+    const senha = document.getElementById('passLogin').value;
+    const btn = document.getElementById('btnLogin');
+
+    if (!email || !senha) {
+        avisoLogin('Digite e-mail e senha.');
+        return;
+    }
+    if (!supabaseClient) {
+        avisoLogin('Sem conexão com o servidor. Verifique a internet.');
+        return;
+    }
+
+    btn.disabled = true;
+    avisoLogin('');
+    try {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: senha });
+        if (error) {
+            avisoLogin(error.status === 400 ? 'E-mail ou senha incorretos.' : 'Não foi possível entrar. Tente de novo.');
+            return;
+        }
         document.getElementById('passLogin').value = '';
-    }, 400);
+        mostrarUsuario(data.session);
+        trocarTela('dashboardScreen');
+    } finally {
+        btn.disabled = false;
+    }
+};
+
+window.esqueciSenha = async function () {
+    const email = document.getElementById('userLogin').value.trim();
+    if (!email) {
+        avisoLogin('Digite seu e-mail no campo acima e clique de novo em "Esqueci minha senha".');
+        return;
+    }
+    if (!supabaseClient) return;
+    // A resposta é sempre a mesma, para não revelar quais e-mails têm conta.
+    await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/' });
+    avisoLogin('Se esse e-mail tiver acesso, chega um link para criar uma nova senha.', 'ok');
+};
+
+window.salvarNovaSenha = async function () {
+    const senha = document.getElementById('novaSenha').value;
+    const confirma = document.getElementById('novaSenhaConfirma').value;
+    const aviso = document.getElementById('avisoSenha');
+    aviso.style.display = 'block';
+
+    if (senha.length < 10) {
+        aviso.textContent = 'Use pelo menos 10 caracteres.';
+        return;
+    }
+    if (senha !== confirma) {
+        aviso.textContent = 'As duas senhas não são iguais.';
+        return;
+    }
+    const { error } = await supabaseClient.auth.updateUser({ password: senha });
+    if (error) {
+        aviso.textContent = 'Não foi possível salvar a senha. Peça um novo link.';
+        return;
+    }
+    document.getElementById('novaSenha').value = '';
+    document.getElementById('novaSenhaConfirma').value = '';
+    aviso.style.display = 'none';
+    history.replaceState(null, '', window.location.pathname); // limpa o token da barra de endereço
+    const { data } = await supabaseClient.auth.getSession();
+    mostrarUsuario(data.session);
+    trocarTela('dashboardScreen');
+};
+
+window.sair = async function () {
+    if (supabaseClient) await supabaseClient.auth.signOut();
+    document.getElementById('userLogin').value = '';
+    document.getElementById('passLogin').value = '';
+    window.cancelarConferencia();
+    avisoLogin('');
+    trocarTela('loginScreen');
+};
+
+// Ao abrir a página: link de convite/recuperação de senha, ou sessão já salva.
+async function iniciarSessao() {
+    if (!supabaseClient) return;
+    const veioDeLink = /type=(invite|recovery)/.test(window.location.hash);
+
+    supabaseClient.auth.onAuthStateChange((evento, sessao) => {
+        if (evento === 'PASSWORD_RECOVERY') trocarTela('senhaScreen');
+        if (evento === 'SIGNED_OUT') trocarTela('loginScreen');
+        mostrarUsuario(sessao);
+    });
+
+    const { data } = await supabaseClient.auth.getSession();
+    if (data.session && veioDeLink) {
+        trocarTela('senhaScreen');
+    } else if (data.session) {
+        mostrarUsuario(data.session);
+        trocarTela('dashboardScreen');
+    } else if (/error_description=/.test(window.location.hash)) {
+        avisoLogin('O link expirou ou já foi usado. Peça um novo em "Esqueci minha senha".');
+    }
 }
 
 // Alternância de UI baseada na categoria
@@ -136,6 +223,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Botões (sem onclick no HTML, para a política de segurança bloquear scripts injetados)
     document.getElementById('btnLogin').addEventListener('click', () => window.fazerLogin());
     document.getElementById('btnSair').addEventListener('click', () => window.sair());
+    document.getElementById('btnEsqueci').addEventListener('click', () => window.esqueciSenha());
+    document.getElementById('btnSalvarSenha').addEventListener('click', () => window.salvarNovaSenha());
+    iniciarSessao();
     document.getElementById('category').addEventListener('change', () => window.alternarPaineis());
     document.getElementById('sendBtn').addEventListener('click', () => window.sendFile());
     document.getElementById('btnAdicionarExame').addEventListener('click', () => window.adicionarExameManual());
@@ -350,6 +440,11 @@ window.sendFile = async function () {
     }
     if (!supabaseClient) {
         showStatus('Conexão com o banco de dados offline. Verifique a internet.', 'error');
+        return;
+    }
+    const { data: sessaoAtual } = await supabaseClient.auth.getSession();
+    if (!sessaoAtual.session) {
+        showStatus('Sua sessão expirou. Saia e entre de novo.', 'error');
         return;
     }
 
