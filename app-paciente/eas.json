@@ -1,18 +1,34 @@
 {
-    "cli": {
-        "version": ">= 9.0.0"
+  "cli": {
+    "version": ">= 9.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
     },
-    "build": {
-        "development": {
-            "developmentClient": true,
-            "distribution": "internal"
-        },
-        "preview": {
-            "distribution": "internal",
-            "android": {
-                "buildType": "apk"
-            }
-        },
-        "production": {}
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://wkmbkipygdjinlezlftt.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable__ArqbbdwN_zbCqkrRDcPXA_ZEKrmwYV",
+        "EXPO_PUBLIC_API_URL": "https://med-cloud-pet-saude-digital-ufsm.vercel.app"
+      }
+    },
+    "production": {
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://wkmbkipygdjinlezlftt.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_KEY": "sb_publishable__ArqbbdwN_zbCqkrRDcPXA_ZEKrmwYV",
+        "EXPO_PUBLIC_API_URL": "https://med-cloud-pet-saude-digital-ufsm.vercel.app"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "autoIncrement": true
     }
+  }
 }
