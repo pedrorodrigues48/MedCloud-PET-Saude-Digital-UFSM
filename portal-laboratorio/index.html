@@ -25,24 +25,27 @@
         <p class="subtitle" style="text-align: center;">Portal Administrativo Seguro</p>
 
         <div class="form-group">
-            <label>Usuário</label>
+            <label for="userLogin">E-mail</label>
             <div class="input-wrapper">
-                <i class="ph ph-user"></i>
-                <input type="text" id="userLogin" placeholder="Digite seu usuário" autocapitalize="none" autocorrect="off">
+                <i class="ph ph-envelope-simple"></i>
+                <input type="email" id="userLogin" placeholder="voce@laboratorio.com" autocomplete="username" autocapitalize="none" autocorrect="off">
             </div>
         </div>
         
         <div class="form-group">
-            <label>Senha</label>
+            <label for="passLogin">Senha</label>
             <div class="input-wrapper">
                 <i class="ph ph-lock-key"></i>
-                <input type="password" id="passLogin" placeholder="••••••••" autocapitalize="none" autocorrect="off">
+                <input type="password" id="passLogin" placeholder="••••••••" autocomplete="current-password" autocapitalize="none" autocorrect="off">
             </div>
         </div>
-        
-        <button id="btnLogin" style="margin-bottom: 32px;">
+
+        <p id="avisoLogin" class="aviso-login" role="alert" style="display: none;"></p>
+
+        <button id="btnLogin">
             Acessar Sistema <i class="ph ph-arrow-right"></i>
         </button>
+        <button type="button" id="btnEsqueci" class="link-simples">Esqueci minha senha</button>
 
         <div style="padding-top: 24px; border-top: 1px solid var(--border); text-align: center;">
             <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 16px; font-weight: 500;">
@@ -60,12 +63,36 @@
         </div>
     </div>
 
+    <!-- Tela para criar senha (link de convite ou de "esqueci minha senha") -->
+    <div id="senhaScreen" class="card" style="display: none;">
+        <h2 style="text-align: center;">Crie sua senha</h2>
+        <p class="subtitle" style="text-align: center;">Use pelo menos 10 caracteres.</p>
+
+        <div class="form-group">
+            <label for="novaSenha">Nova senha</label>
+            <div class="input-wrapper">
+                <i class="ph ph-lock-key"></i>
+                <input type="password" id="novaSenha" autocomplete="new-password">
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="novaSenhaConfirma">Repita a senha</label>
+            <div class="input-wrapper">
+                <i class="ph ph-lock-key"></i>
+                <input type="password" id="novaSenhaConfirma" autocomplete="new-password">
+            </div>
+        </div>
+        <p id="avisoSenha" class="aviso-login aviso-error" role="alert" style="display: none;"></p>
+        <button type="button" id="btnSalvarSenha">Salvar senha e entrar</button>
+    </div>
+
     <!-- Tela de Dashboard -->
     <div id="dashboardScreen" class="card">
         <div class="dashboard-header">
             <div class="header-title">
                 <h2>Módulo de Transmissão</h2>
                 <p class="subtitle">Envio Inteligente para o Prontuário do Paciente</p>
+                <p class="usuario-logado"><i class="ph ph-user-circle"></i> <span id="usuarioLogado"></span></p>
             </div>
             <button id="btnSair" class="btn-danger">
                 <i class="ph ph-sign-out"></i> Sair
