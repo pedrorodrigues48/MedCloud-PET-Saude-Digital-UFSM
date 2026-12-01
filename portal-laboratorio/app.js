@@ -426,7 +426,7 @@ async function lerPdfNoServidor(file) {
 }
 
 async function salvarExame({ patientId, antigo, category, file, payloadJSON }) {
-    showStatus('Salvando documento de forma segura...', 'loading');
+    showStatus('Salvando o laudo…', 'loading');
 
     // Nome aleatório: ninguém adivinha o caminho de um laudo no bucket.
     const caminho = `${crypto.randomUUID()}.pdf`;
@@ -504,7 +504,7 @@ window.sendFile = async function () {
     }
 
     btn.disabled = true;
-    btn.innerHTML = '<i class="ph ph-spinner-gap ph-spin"></i> Processando...';
+    btn.innerHTML = '<i class="ph ph-spinner-gap ph-spin"></i> Processando…';
     clearStatus();
 
     try {
@@ -526,7 +526,7 @@ window.sendFile = async function () {
         let falhaLeitura = '';
         const precisaLer = category === 'Laboratoriais' || !patientId || (category === 'Imagem' && !pacsUrl);
         if (precisaLer) {
-            showStatus('Lendo o PDF...', 'ai');
+            showStatus('Lendo o PDF…', 'ai');
             try {
                 extraido = await lerPdfNoServidor(file);
             } catch (apiError) {

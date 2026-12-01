@@ -45,6 +45,24 @@ body {
     background: var(--fundo);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    caret-color: var(--verde);
+    accent-color: var(--verde);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+    background: var(--verde-claro);
+    color: var(--verde-escuro);
+}
+
+html {
+    scrollbar-color: var(--borda-campo) var(--fundo);
+}
+
+select {
+    background-color: var(--fundo);
+    color: var(--tinta);
 }
 
 :focus-visible {
@@ -385,6 +403,7 @@ select:focus {
 .unid {
     color: var(--tinta-3);
     font-weight: 400;
+    margin-left: 2px;
 }
 
 .json-item input {
@@ -553,7 +572,8 @@ button i,
 .conf-aviso {
     background: var(--alerta-fundo);
     color: var(--alerta-tinta);
-    border-left: 3px solid var(--alerta-borda);
+    border: 1px solid #ecd9a6;
+    border-radius: var(--raio);
     padding: 10px 14px;
     font-size: 14px;
     margin-bottom: 20px;
