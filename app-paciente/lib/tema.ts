@@ -1,6 +1,6 @@
 // Cores e medidas do app. Mesmo visual do portal do laboratório:
-// fundo branco, verde escuro no topo, um verde para ação e as cores das
-// tampas dos tubos de coleta para marcar a categoria do exame.
+// fundo branco, verde escuro no topo, um verde para ação e uma cor por
+// categoria de exame (laboratório, imagem, patologia).
 export const cor = {
   fundo: '#FFFFFF',
   fundoSutil: '#F6F7F6',
@@ -21,7 +21,7 @@ export const cor = {
   sombraModal: 'rgba(20, 20, 20, 0.55)',
 };
 
-/** Cor da tampa do tubo de coleta usada como marca de cada categoria. */
+/** Cor que marca cada categoria de exame, igual no portal e no app. */
 export const corCategoria: Record<string, string> = {
   Laboratoriais: '#8F7CC7',
   Imagem: '#4A8FD1',
