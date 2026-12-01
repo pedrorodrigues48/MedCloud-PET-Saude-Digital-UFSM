@@ -1,0 +1,56 @@
+{
+  "expo": {
+    "name": "Prontuário Digital",
+    "slug": "app-paciente-laudo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "prontuariodigital",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.troapps.apppacientelaudo"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "webClientId": "535557937702-9d7gs4p3eehnd162hrc44t10ilrlui4b.apps.googleusercontent.com",
+          "iosUrlScheme": "com.googleusercontent.apps.placeholder"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 35,
+            "targetSdkVersion": 34,
+            "kotlinVersion": "2.0.0"
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "fee4f5e0-1f95-4986-9e30-efa22703e5e9"
+      }
+    }
+  }
+}

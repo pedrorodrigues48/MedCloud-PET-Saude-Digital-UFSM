@@ -1,0 +1,52 @@
+# Dependências
+node_modules/
+
+# Expo
+.expo/
+.expo-shared/
+dist/
+web-build/
+build/
+expo-env.d.ts
+
+# Pastas nativas geradas (expo prebuild) e artefatos de build
+/android/
+/ios/
+android/app/build/
+ios/Pods/
+.kotlin/
+*.orig.*
+*.apk
+*.aab
+*.ipa
+
+# Chaves, certificados e credenciais — nunca versionar
+*.keystore
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+credentials.json
+service-account*.json
+
+# Variáveis de ambiente (use .env.example como modelo)
+.env
+.env*
+!.env.example
+
+# Metro
+.metro-health-check*
+
+# Logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+hs_err_pid*.log
+
+# Sistema
+.DS_Store
+*.tsbuildinfo
