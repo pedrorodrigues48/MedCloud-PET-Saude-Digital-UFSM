@@ -7,10 +7,9 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
-  Dimensions,
   FlatList,
   Linking,
-  Modal,
+  Pressable,
   RefreshControl,
   SafeAreaView,
   ScrollView,
@@ -18,11 +17,12 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 
-import QrCodigo from '../components/QrCodigo';
+import CartaoExame from '../components/CartaoExame';
+import { ModalGrafico, ModalQr } from '../components/Modais';
+import PainelTopo from '../components/PainelTopo';
 import { formatarCodigo } from '../lib/codigoPaciente';
 import {
   buscarExamesDoServidor,
@@ -33,6 +33,7 @@ import {
   lerValoresDoPdf,
 } from '../lib/exames';
 import { guardarIdAntigo, IdentidadePaciente, obterOuCriarCodigo, trocarCodigo } from '../lib/paciente';
+import { cor } from '../lib/tema';
 import { restaurarBackupDoDrive, salvarBackupNoDrive } from '../services/driveService';
 
 Notifications.setNotificationHandler({
@@ -46,7 +47,6 @@ Notifications.setNotificationHandler({
 });
 
 const CATEGORIAS = ['Todos', 'Laboratoriais', 'Imagem', 'Anatomopatológicos', 'Outros'];
-const SCREEN_WIDTH = Dimensions.get('window').width;
 const CHAVE_EXAMES = '@meus_exames';
 const CHAVE_APAGADOS = '@exames_apagados';
 const INTERVALO_ATUALIZACAO = 60_000; // sem Realtime: o app pergunta ao servidor de tempos em tempos
@@ -141,7 +141,7 @@ export default function TelaInicial() {
         try {
           await Notifications.scheduleNotificationAsync({
             content: {
-              title: '📄 Novo exame disponível',
+              title: 'Novo exame disponível',
               body: novos.length === 1 ? `Resultado de ${novos[0].categoria} foi publicado.` : `${novos.length} novos resultados.`,
               sound: true,
             },
@@ -341,7 +341,6 @@ export default function TelaInicial() {
     })
     .filter((item): item is { data: string; valor: number } => item !== null)
     .reverse();
-  const maxValor = dadosDoGrafico.length > 0 ? Math.max(...dadosDoGrafico.map((d) => d.valor), 1) : 1;
 
   const atualizarManual = () => {
     if (!identidade) return;
@@ -349,256 +348,129 @@ export default function TelaInicial() {
     sincronizar(false).finally(() => setAtualizando(false));
   };
 
+  const verImagens = (item: Exame) => {
+    const pacs = item.dadosClinicos?.find((d) => d.tipo === 'pacs');
+    const url = pacs?.url && /^https:\/\//i.test(pacs.url) ? pacs.url : '';
+    Alert.alert('Imagens do exame (PACS)', 'O login e a senha do visualizador estão impressos no PDF do laudo.', [
+      { text: 'Ver PDF', onPress: () => abrirDocumento(item) },
+      ...(url ? [{ text: 'Abrir visualizador', onPress: () => Linking.openURL(url) }] : []),
+      { text: 'Fechar', style: 'cancel' as const },
+    ]);
+  };
+
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0A2540" />
+      <StatusBar barStyle="dark-content" backgroundColor={cor.fundo} />
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerSubtitle}>Custódia do Paciente</Text>
-          <Text style={styles.headerTitle}>MedCloud Mobile</Text>
-        </View>
+        <Text style={styles.marca}>
+          Med<Text style={styles.marcaVerde}>Cloud</Text>
+        </Text>
+        <Text style={styles.headerTitulo}>Meus exames</Text>
       </View>
 
-      <View style={styles.painelTopo}>
-        <View style={styles.codigoCard}>
-          <Text style={styles.codigoRotulo}>SEU CÓDIGO DE PACIENTE</Text>
-          <Text style={styles.codigoTexto} selectable>
-            {identidade ? formatarCodigo(identidade.codigo) : '…'}
-          </Text>
-          <Text style={styles.codigoAviso}>
-            Mostre o QR code no laboratório. Quem tem este código vê seus exames: não divulgue.
-          </Text>
-          <View style={styles.backupRow}>
-            <TouchableOpacity style={[styles.syncBtn, { marginRight: 10 }]} onPress={() => setQrAberto(true)} disabled={!identidade}>
-              <Text style={styles.syncBtnText}>Mostrar QR code</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.syncBtn, styles.btnSecundario]} onPress={guardarCodigo} disabled={!identidade}>
-              <Text style={styles.syncBtnText}>Guardar uma cópia</Text>
-            </TouchableOpacity>
-          </View>
-          {identidade?.idAntigo ? (
-            <Text style={styles.idAntigo}>ID antigo: {identidade.idAntigo} (exames enviados antes da atualização)</Text>
-          ) : null}
-        </View>
-
-        <View style={styles.backupPanel}>
-          <Text style={styles.backupTitle}>Backup no Google Drive (exames e código)</Text>
-          <View style={styles.backupRow}>
-            <TouchableOpacity style={[styles.syncBtn, { marginRight: 10 }]} onPress={executarBackupSistema} disabled={syncing || !identidade}>
-              <Text style={styles.syncBtnText}>{syncing ? 'Sincronizando...' : '☁️ Exportar / Drive'}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.syncBtn, { backgroundColor: '#059669' }]} onPress={executarRestauracaoSistema} disabled={syncing}>
-              <Text style={styles.syncBtnText}>{syncing ? 'Buscando...' : '📥 Importar / Drive'}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.tabsContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsScroll}>
-          {CATEGORIAS.map((cat) => (
-            <TouchableOpacity key={cat} style={[styles.tabButton, abaAtiva === cat && styles.tabButtonActive]} onPress={() => setAbaAtiva(cat)}>
-              <Text style={[styles.tabText, abaAtiva === cat && styles.tabTextActive]}>{cat}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      {loading ? (
-        <ActivityIndicator size="large" color="#0070F3" style={{ marginTop: 50 }} />
-      ) : (
-        <FlatList
-          contentContainerStyle={styles.listContainer}
-          data={examesFiltrados}
-          keyExtractor={(item) => item.id}
-          refreshControl={<RefreshControl refreshing={atualizando} onRefresh={atualizarManual} colors={['#0070F3']} />}
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyIcon}>📂</Text>
-              <Text style={styles.emptyText}>Nenhum laudo encontrado.</Text>
-            </View>
-          }
-          renderItem={({ item }) => {
-            const pacsData = item.dadosClinicos?.find((d) => d.tipo === 'pacs');
-            const valoresLab = (item.dadosClinicos ?? []).filter(ehValorLaboratorial);
-            const temDadosLaboratoriais = valoresLab.length > 0;
-
-            const abrirPacs = () => {
-              const url = pacsData?.url && /^https:\/\//i.test(pacsData.url) ? pacsData.url : '';
-              Alert.alert('Imagens do exame (PACS)', 'O login e a senha do visualizador estão impressos no PDF do laudo.', [
-                { text: 'Ver PDF', onPress: () => abrirDocumento(item) },
-                ...(url ? [{ text: 'Abrir visualizador', onPress: () => Linking.openURL(url) }] : []),
-                { text: 'Fechar', style: 'cancel' as const },
-              ]);
-            };
-
-            return (
-              <View style={styles.exameCard}>
-                <View style={styles.cardHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle} numberOfLines={1}>{item.nome}</Text>
-                    <Text style={styles.cardSubtitle}>{item.categoria} • {item.data}</Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => removerDoCelular(item)}
-                    style={{ padding: 5 }}
-                    accessibilityLabel="Remover este exame do celular"
+      <FlatList
+        contentContainerStyle={styles.lista}
+        data={loading ? [] : examesFiltrados}
+        keyExtractor={(item) => item.id}
+        refreshControl={<RefreshControl refreshing={atualizando} onRefresh={atualizarManual} colors={[cor.verde]} tintColor={cor.verde} />}
+        ListHeaderComponent={
+          <>
+            <PainelTopo
+              identidade={identidade}
+              sincronizando={syncing}
+              onMostrarQr={() => setQrAberto(true)}
+              onGuardarCopia={guardarCodigo}
+              onSalvarBackup={executarBackupSistema}
+              onRestaurarBackup={executarRestauracaoSistema}
+            />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtros}>
+              {CATEGORIAS.map((cat) => {
+                const ativo = abaAtiva === cat;
+                return (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setAbaAtiva(cat)}
+                    style={[styles.filtro, ativo && styles.filtroAtivo]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: ativo }}
                   >
-                    <Text style={{ fontSize: 18 }}>🗑️</Text>
-                  </TouchableOpacity>
-                </View>
-                {temDadosLaboratoriais && (
-                  <View style={styles.painelClinico}>
-                    <Text style={styles.painelTitle}>✅ Dados Estruturados</Text>
-                    <View style={styles.gridMarcadores}>
-                      {valoresLab.map((marcador, idx) => (
-                        <TouchableOpacity key={idx} style={styles.marcadorBox} onPress={() => abrirGrafico(marcador.nome as string)}>
-                          <Text style={styles.marcadorNome}>{marcador.nome}</Text>
-                          <Text style={styles.marcadorFactor}>{marcador.valor} <Text style={styles.marcadorUnid}>{marcador.uni}</Text></Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                )}
-                <View style={styles.actionsRow}>
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => abrirDocumento(item)} disabled={abrindoId === item.id}>
-                    {abrindoId === item.id ? (
-                      <ActivityIndicator size="small" color="#475569" />
-                    ) : (
-                      <>
-                        <Text style={styles.actionIcon}>📄</Text>
-                        <Text style={styles.actionText}>Ver PDF</Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-                  {pacsData && (
-                    <>
-                      <View style={styles.actionDivider} />
-                      <TouchableOpacity style={styles.actionBtn} onPress={abrirPacs}>
-                        <Text style={styles.actionIcon}>🖥️</Text>
-                        <Text style={[styles.actionText, { color: '#0ea5e9' }]}>Ver Imagem</Text>
-                      </TouchableOpacity>
-                    </>
-                  )}
-                  {item.categoria === 'Laboratoriais' && !temDadosLaboratoriais && !pacsData && (
-                    <>
-                      <View style={styles.actionDivider} />
-                      <TouchableOpacity style={styles.actionBtn} onPress={() => lerPdf(item)} disabled={processandoId === item.id}>
-                        {processandoId === item.id ? (
-                          <ActivityIndicator size="small" color="#8B5CF6" />
-                        ) : (
-                          <>
-                            <Text style={styles.actionIcon}>📊</Text>
-                            <Text style={[styles.actionText, { color: '#8B5CF6' }]}>Ler PDF</Text>
-                          </>
-                        )}
-                      </TouchableOpacity>
-                    </>
-                  )}
-                </View>
-              </View>
-            );
-          }}
-        />
-      )}
-
-      <Modal visible={qrAberto} animationType="fade" transparent onRequestClose={() => setQrAberto(false)}>
-        <View style={styles.modalOverlayCentro}>
-          <View style={styles.qrCard}>
-            <Text style={styles.qrTitulo}>Mostre para o laboratório</Text>
-            {identidade ? <QrCodigo texto={formatarCodigo(identidade.codigo)} tamanho={Math.min(SCREEN_WIDTH - 100, 300)} /> : null}
-            <Text style={styles.qrCodigo} selectable>{identidade ? formatarCodigo(identidade.codigo) : ''}</Text>
-            <TouchableOpacity onPress={() => setQrAberto(false)} style={styles.closeBtn}>
-              <Text style={{ color: '#FFF', fontWeight: 'bold' }}>Fechar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={graficoAberto} animationType="slide" transparent onRequestClose={() => setGraficoAberto(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 }}>
-              <Text style={{ fontSize: 22, fontWeight: '900', color: '#0A2540' }}>{marcadorSelecionado}</Text>
-              <TouchableOpacity onPress={() => setGraficoAberto(false)} style={styles.closeBtn}>
-                <Text style={{ color: '#FFF', fontWeight: 'bold' }}>Fechar</Text>
-              </TouchableOpacity>
+                    <Text style={[styles.filtroTexto, ativo && styles.filtroTextoAtivo]}>{cat}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </>
+        }
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator size="large" color={cor.verde} style={styles.carregando} />
+          ) : (
+            <View style={styles.vazio}>
+              <Text style={styles.vazioTitulo}>
+                {abaAtiva === 'Todos' ? 'Nenhum laudo ainda' : `Nenhum laudo em ${abaAtiva}`}
+              </Text>
+              <Text style={styles.vazioTexto}>
+                Quando o laboratório enviar um laudo, ele aparece aqui. Puxe a tela para baixo para atualizar.
+              </Text>
             </View>
-            {dadosDoGrafico.length > 0 ? (
-              <View style={{ height: 200, justifyContent: 'flex-end', borderBottomWidth: 2, borderColor: '#E2E8F0', paddingBottom: 10 }}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.graficoContainer}>
-                  {dadosDoGrafico.map((ponto, i) => (
-                    <View key={i} style={styles.colunaGrafico}>
-                      <Text style={styles.valorGrafico}>{ponto.valor}</Text>
-                      <View style={[styles.barraGrafico, { height: Math.max((ponto.valor / maxValor) * 150, 10) }]} />
-                      <Text style={styles.dataGrafico}>{ponto.data}</Text>
-                    </View>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : (
-              <Text>Sem dados suficientes.</Text>
-            )}
+          )
+        }
+        renderItem={({ item }) => (
+          <View style={styles.itemLista}>
+            <CartaoExame
+              exame={item}
+              abrindo={abrindoId === item.id}
+              lendo={processandoId === item.id}
+              onVerPdf={() => abrirDocumento(item)}
+              onVerImagens={() => verImagens(item)}
+              onLerPdf={() => lerPdf(item)}
+              onRemover={() => removerDoCelular(item)}
+              onVerHistorico={abrirGrafico}
+            />
           </View>
-        </View>
-      </Modal>
+        )}
+      />
+
+      <ModalQr visivel={qrAberto} codigo={identidade?.codigo ?? null} onFechar={() => setQrAberto(false)} />
+      <ModalGrafico
+        visivel={graficoAberto}
+        marcador={marcadorSelecionado}
+        pontos={dadosDoGrafico}
+        onFechar={() => setGraficoAberto(false)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F4F7F9' },
-  header: { backgroundColor: '#0A2540', paddingHorizontal: 25, paddingTop: 30, flexDirection: 'row', justifyContent: 'space-between' },
-  headerSubtitle: { fontSize: 14, color: '#94A3B8', fontWeight: '500' },
-  headerTitle: { fontSize: 26, fontWeight: '800', color: '#FFFFFF' },
-  painelTopo: { backgroundColor: '#0A2540', paddingHorizontal: 25, paddingBottom: 20, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
-  codigoCard: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 12, padding: 12, marginTop: 10 },
-  codigoRotulo: { fontSize: 11, color: '#00E676', fontWeight: 'bold', marginBottom: 4 },
-  codigoTexto: { fontSize: 15, color: '#FFFFFF', fontWeight: '800', fontFamily: 'monospace', letterSpacing: 1 },
-  codigoAviso: { fontSize: 11, color: '#CBD5E1', marginTop: 6, marginBottom: 10 },
-  idAntigo: { fontSize: 11, color: '#94A3B8', marginTop: 8 },
-  btnSecundario: { backgroundColor: '#475569' },
-  backupPanel: { backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 12, padding: 12, marginTop: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  backupTitle: { color: '#94A3B8', fontSize: 11, fontWeight: '700', marginBottom: 8, textTransform: 'uppercase' },
-  backupRow: { flexDirection: 'row' },
-  syncBtn: { flex: 1, backgroundColor: '#2563EB', paddingVertical: 10, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  syncBtnText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
-  tabsContainer: { marginVertical: 15 },
-  tabsScroll: { paddingHorizontal: 20 },
-  tabButton: { paddingHorizontal: 18, paddingVertical: 10, marginRight: 10, borderRadius: 20, backgroundColor: '#E2E8F0' },
-  tabButtonActive: { backgroundColor: '#0070F3' },
-  tabText: { fontSize: 14, fontWeight: '700', color: '#64748B' },
-  tabTextActive: { color: '#FFFFFF' },
-  listContainer: { paddingHorizontal: 20, paddingBottom: 40 },
-  exameCard: { backgroundColor: '#FFFFFF', borderRadius: 16, marginBottom: 20, elevation: 4, overflow: 'hidden' },
-  cardHeader: { padding: 18, borderBottomWidth: 1, borderColor: '#F1F5F9', flexDirection: 'row', justifyContent: 'space-between' },
-  cardTitle: { fontSize: 17, fontWeight: '800', color: '#1E293B' },
-  cardSubtitle: { fontSize: 13, color: '#64748B' },
-  actionsRow: { flexDirection: 'row', backgroundColor: '#F8FAFC' },
-  actionBtn: { flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 14 },
-  actionDivider: { width: 1, backgroundColor: '#E2E8F0' },
-  actionIcon: { fontSize: 16, marginRight: 6 },
-  actionText: { fontSize: 13, fontWeight: '700', color: '#475569' },
-  emptyState: { alignItems: 'center', marginTop: 80 },
-  emptyIcon: { fontSize: 50, marginBottom: 15, opacity: 0.8 },
-  emptyText: { fontSize: 18, color: '#334155', fontWeight: '800' },
-  painelClinico: { backgroundColor: '#F5F3FF', padding: 16, borderBottomWidth: 1, borderColor: '#DDD6FE' },
-  painelTitle: { fontSize: 13, fontWeight: '800', color: '#6D28D9', marginBottom: 10 },
-  gridMarcadores: { flexDirection: 'row', flexWrap: 'wrap' },
-  marcadorBox: { backgroundColor: '#FFFFFF', padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#DDD6FE', width: (SCREEN_WIDTH - 95) / 3, alignItems: 'center', marginRight: 10, marginBottom: 10 },
-  marcadorNome: { fontSize: 11, color: '#475569', fontWeight: '700', height: 30, textAlign: 'center' },
-  marcadorFactor: { fontSize: 15, color: '#0F172A', fontWeight: '900' },
-  marcadorUnid: { fontSize: 10, color: '#94A3B8' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.7)', justifyContent: 'flex-end' },
-  modalOverlayCentro: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.85)', justifyContent: 'center', alignItems: 'center' },
-  qrCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20, alignItems: 'center', marginHorizontal: 20 },
-  qrTitulo: { fontSize: 18, fontWeight: '800', color: '#0A2540', marginBottom: 15 },
-  qrCodigo: { fontSize: 14, fontWeight: '800', fontFamily: 'monospace', color: '#0F172A', marginVertical: 15, textAlign: 'center' },
-  modalContent: { backgroundColor: '#FFFFFF', padding: 25, borderTopLeftRadius: 30, borderTopRightRadius: 30, minHeight: 400 },
-  closeBtn: { backgroundColor: '#EF4444', paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20 },
-  graficoContainer: { alignItems: 'flex-end', paddingHorizontal: 10 },
-  colunaGrafico: { alignItems: 'center', marginHorizontal: 15, justifyContent: 'flex-end' },
-  barraGrafico: { width: 40, backgroundColor: '#8B5CF6', borderRadius: 8, marginVertical: 10 },
-  valorGrafico: { fontSize: 15, fontWeight: '900', color: '#1E293B' },
-  dataGrafico: { fontSize: 11, color: '#64748B', fontWeight: '600' },
+  container: { flex: 1, backgroundColor: cor.fundo },
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderColor: cor.linha,
+  },
+  marca: { fontSize: 14, fontWeight: '600', color: cor.tinta },
+  marcaVerde: { color: cor.verde },
+  headerTitulo: { fontSize: 26, fontWeight: '600', color: cor.tinta, marginTop: 4, letterSpacing: -0.3 },
+  lista: { paddingBottom: 40 },
+  itemLista: { paddingHorizontal: 20 },
+  filtros: { paddingHorizontal: 20, paddingVertical: 14, gap: 8 },
+  filtro: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: cor.bordaCampo,
+    backgroundColor: cor.fundo,
+  },
+  filtroAtivo: { backgroundColor: cor.verdeClaro, borderColor: cor.verde },
+  filtroTexto: { fontSize: 14, fontWeight: '500', color: cor.tinta2 },
+  filtroTextoAtivo: { color: cor.verdeEscuro, fontWeight: '600' },
+  carregando: { marginTop: 40 },
+  vazio: { paddingHorizontal: 20, paddingTop: 32 },
+  vazioTitulo: { fontSize: 17, fontWeight: '600', color: cor.tinta },
+  vazioTexto: { fontSize: 14, lineHeight: 20, color: cor.tinta2, marginTop: 6 },
 });

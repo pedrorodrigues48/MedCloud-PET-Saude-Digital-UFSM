@@ -4,34 +4,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedCloud - QR code</title>
+    <title>MedCloud · QR codes</title>
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="vendor/phosphor/regular-2.1.2.css">
     <script src="vendor/qrcode-generator-2.0.4.js"></script>
 </head>
 
 <body>
-    <main class="card qr-pagina">
-        <h2>MedCloud</h2>
-        <p class="subtitle">Aponte a câmera do celular para abrir</p>
+    <main class="qr-pagina">
+        <p class="marca">Med<b>Cloud</b> <span>Laboratório</span></p>
+        <h1>QR codes</h1>
+        <p class="subtitle">Aponte a câmera do celular para abrir.</p>
 
         <div class="qr-grade">
             <section class="qr-bloco">
-                <h3><i class="ph ph-globe"></i> Abrir o site</h3>
+                <h2>Abrir o site</h2>
                 <canvas id="qrSite" class="qr-imagem" role="img" aria-label="QR code do endereço do site"></canvas>
                 <p id="textoSite" class="qr-endereco"></p>
             </section>
 
             <section class="qr-bloco">
-                <h3><i class="ph ph-android-logo"></i> Baixar o app (Android)</h3>
+                <h2>Baixar o app (Android)</h2>
                 <canvas id="qrApp" class="qr-imagem" role="img" aria-label="QR code para baixar o aplicativo"></canvas>
                 <p class="qr-endereco">Aplicativo do paciente (APK)</p>
             </section>
         </div>
 
         <div class="qr-acoes nao-imprimir">
-            <button type="button" id="btnImprimir"><i class="ph ph-printer"></i> Imprimir</button>
-            <a href="index.html" class="btn-outline"><i class="ph ph-arrow-left"></i> Voltar ao portal</a>
+            <button type="button" id="btnImprimir"><i class="ph ph-printer" aria-hidden="true"></i> Imprimir</button>
+            <a href="index.html" class="btn-outline"><i class="ph ph-arrow-left" aria-hidden="true"></i> Voltar ao portal</a>
         </div>
     </main>
 
