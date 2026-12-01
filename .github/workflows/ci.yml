@@ -36,6 +36,8 @@ jobs:
           for arquivo in portal-laboratorio/*.js; do
             node --check "$arquivo"
           done
+      - name: Testes do código do paciente (app)
+        run: node --experimental-strip-types --test "tests/app/*.test.mjs"
 
   segredos:
     name: Procurar segredos vazados

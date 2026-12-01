@@ -2,7 +2,7 @@
   "expo": {
     "name": "Prontuário Digital",
     "slug": "app-paciente-laudo",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "prontuariodigital",
@@ -44,7 +44,8 @@
             "kotlinVersion": "2.0.0"
           }
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "extra": {
       "router": {},
