@@ -33,7 +33,7 @@ import {
   lerValoresDoPdf,
 } from '../lib/exames';
 import { guardarIdAntigo, IdentidadePaciente, obterOuCriarCodigo, trocarCodigo } from '../lib/paciente';
-import { cor } from '../lib/tema';
+import { cor, fonte } from '../lib/tema';
 import { restaurarBackupDoDrive, salvarBackupNoDrive } from '../services/driveService';
 
 Notifications.setNotificationHandler({
@@ -451,9 +451,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: cor.linha,
   },
-  marca: { fontSize: 14, fontWeight: '600', color: cor.tinta },
+  marca: { fontFamily: fonte.forte, fontSize: 14, color: cor.tinta },
   marcaVerde: { color: cor.verde },
-  headerTitulo: { fontSize: 26, fontWeight: '600', color: cor.tinta, marginTop: 4, letterSpacing: -0.3 },
+  headerTitulo: { fontFamily: fonte.forte, fontSize: 26, color: cor.tinta, marginTop: 4, letterSpacing: -0.3 },
   lista: { paddingBottom: 40 },
   itemLista: { paddingHorizontal: 20 },
   filtros: { paddingHorizontal: 20, paddingVertical: 14, gap: 8 },
@@ -467,10 +467,10 @@ const styles = StyleSheet.create({
     backgroundColor: cor.fundo,
   },
   filtroAtivo: { backgroundColor: cor.verdeClaro, borderColor: cor.verde },
-  filtroTexto: { fontSize: 14, fontWeight: '500', color: cor.tinta2 },
-  filtroTextoAtivo: { color: cor.verdeEscuro, fontWeight: '600' },
+  filtroTexto: { fontFamily: fonte.medio, fontSize: 14, color: cor.tinta2 },
+  filtroTextoAtivo: { fontFamily: fonte.forte, color: cor.verdeEscuro },
   carregando: { marginTop: 40 },
   vazio: { paddingHorizontal: 20, paddingTop: 32 },
-  vazioTitulo: { fontSize: 17, fontWeight: '600', color: cor.tinta },
-  vazioTexto: { fontSize: 14, lineHeight: 20, color: cor.tinta2, marginTop: 6 },
+  vazioTitulo: { fontFamily: fonte.forte, fontSize: 17, color: cor.tinta },
+  vazioTexto: { fontFamily: fonte.regular, fontSize: 14, lineHeight: 20, color: cor.tinta2, marginTop: 6 },
 });

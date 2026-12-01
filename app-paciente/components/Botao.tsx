@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
 
-import { cor, raio } from '../lib/tema';
+import { cor, fonte, raio } from '../lib/tema';
 
 type Props = {
   titulo: string;
@@ -58,5 +58,5 @@ const styles = StyleSheet.create({
   link: { minHeight: 40, paddingHorizontal: 4 },
   linkPressionado: { opacity: 0.6 },
   inativo: { opacity: 0.5 },
-  texto: { fontSize: 15, fontWeight: '600' },
+  texto: { fontFamily: fonte.forte, fontSize: 15 },
 });
