@@ -8,7 +8,7 @@
 :root {
     --fundo: #ffffff;
     --fundo-sutil: #f6f7f6;
-    --tinta: #141414;
+    --tinta: #14211c;
     --tinta-2: #4a4a4a;
     --tinta-3: #6b6b6b;
     --linha: #e4e4e4;
@@ -17,6 +17,8 @@
     --verde: #0b6e4f;
     --verde-escuro: #08573e;
     --verde-claro: #e7f2ed;
+    --verde-noite: #0f3b2e;
+    --verde-luz: #86d4b2;
 
     --alerta-fundo: #fff7e0;
     --alerta-borda: #b26a00;
@@ -117,6 +119,14 @@ h2 {
     letter-spacing: -0.01em;
 }
 
+.marca .logo {
+    width: 22px;
+    height: 22px;
+    margin-right: 5px;
+    vertical-align: -5px;
+    color: var(--verde);
+}
+
 .marca b {
     color: var(--verde);
     font-weight: 600;
@@ -131,6 +141,97 @@ h2 {
 }
 
 /* ---------- Telas de acesso (login e criar senha) ---------- */
+
+.acesso {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    min-height: 100vh;
+}
+
+.acesso-arte {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    padding: 36px clamp(24px, 4vw, 56px);
+    background: var(--verde-noite);
+    color: #fff;
+}
+
+.marca-clara,
+.marca-clara b,
+.marca-clara .logo {
+    color: #fff;
+}
+
+.marca-clara b,
+.marca-clara .logo {
+    color: var(--verde-luz);
+}
+
+.arte-tubos {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    height: auto;
+    margin-top: auto;
+}
+
+.arte-texto h2 {
+    font-size: clamp(26px, 2.6vw, 34px);
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    max-width: 17ch;
+}
+
+.arte-texto p {
+    margin-top: 12px;
+    max-width: 44ch;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.arte-rodape {
+    margin-top: auto;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.acesso .tela-acesso {
+    align-self: center;
+}
+
+.acesso .tela-acesso .marca {
+    display: none;
+}
+
+@media (max-width: 860px) {
+    .acesso {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: 0;
+    }
+
+    .acesso-arte {
+        gap: 18px;
+        padding: 20px;
+    }
+
+    .arte-tubos {
+        max-width: 240px;
+        margin-top: 0;
+    }
+
+    .arte-texto h2 {
+        font-size: 22px;
+    }
+
+    .arte-texto p,
+    .arte-rodape {
+        display: none;
+    }
+
+    .acesso .tela-acesso {
+        padding-top: 28px;
+    }
+}
 
 .tela-acesso {
     width: 100%;
@@ -166,8 +267,8 @@ h2 {
 
 /* ---------- Painel ---------- */
 
-#dashboardScreen {
-    display: none;
+[hidden] {
+    display: none !important;
 }
 
 .barra {
@@ -176,8 +277,39 @@ h2 {
     justify-content: space-between;
     gap: 16px;
     padding: 14px max(24px, calc((100vw - 1080px) / 2));
-    border-bottom: 1px solid var(--linha);
-    background: var(--fundo);
+    background: var(--verde-noite);
+    color: #fff;
+}
+
+.barra .marca,
+.barra .marca b,
+.barra .marca .logo {
+    color: #fff;
+}
+
+.barra .marca b,
+.barra .marca .logo {
+    color: var(--verde-luz);
+}
+
+.barra .marca span {
+    color: rgba(255, 255, 255, 0.7);
+    border-left-color: rgba(255, 255, 255, 0.25);
+}
+
+.barra .usuario-logado {
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.barra .btn-sair {
+    background: transparent;
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.barra .btn-sair:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: #fff;
 }
 
 .barra-usuario {
@@ -261,6 +393,31 @@ h2 {
     color: #fff;
     font-size: 13px;
     font-weight: 600;
+    transition: background-color 0.2s ease-out, color 0.2s ease-out;
+}
+
+.num.pendente {
+    background: transparent;
+    color: var(--tinta-3);
+    box-shadow: inset 0 0 0 1.5px var(--borda-campo);
+}
+
+.num.feita {
+    background: var(--verde-claro);
+    color: transparent;
+    position: relative;
+}
+
+.num.feita::after {
+    content: '';
+    position: absolute;
+    left: 7px;
+    top: 7px;
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid var(--verde-escuro);
+    border-bottom: 2px solid var(--verde-escuro);
+    transform: rotate(-45deg);
 }
 
 #boxConferencia {
