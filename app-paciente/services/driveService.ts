@@ -45,21 +45,24 @@ async function obterTokenValido() {
 }
 
 /**
- * Exporta os exames locais diretamente para o Google Drive do usuário conectado
+ * Exporta os exames locais e o código do paciente para o Google Drive do usuário conectado.
+ * O código é o que dá acesso aos exames: o backup fica só no Drive do próprio paciente
+ * (escopo drive.file) e o nome do arquivo não contém o código.
  */
-export async function salvarBackupNoDrive() {
+export async function salvarBackupNoDrive(codigoPaciente: string, idAntigo: string | null) {
     try {
         const accessToken = await obterTokenValido();
         const dadosSalvos = await AsyncStorage.getItem('@meus_exames');
-        const idPaciente = await AsyncStorage.getItem('@meu_id');
 
         const pacoteBackup = JSON.stringify({
-            idPaciente,
+            versao: 2,
+            codigoPaciente,
+            idPaciente: idAntigo,
             exames: dadosSalvos ? JSON.parse(dadosSalvos) : []
         }, null, 2);
 
         const metadata = {
-            name: `medcloud_backup_${idPaciente}.json`,
+            name: 'medcloud_backup.json',
             mimeType: 'application/json',
         };
 
@@ -100,7 +103,7 @@ export async function salvarBackupNoDrive() {
 }
 
 /**
- * Localiza o último arquivo de backup salvo e restaura os dados no AsyncStorage
+ * Localiza o último arquivo de backup salvo e devolve os dados (quem chama grava no aparelho)
  */
 export async function restaurarBackupDoDrive() {
     try {
@@ -133,12 +136,13 @@ export async function restaurarBackupDoDrive() {
         const conteudoBackup = await downloadResponse.json();
 
         if (conteudoBackup.exames && Array.isArray(conteudoBackup.exames)) {
-            await AsyncStorage.setItem('@meus_exames', JSON.stringify(conteudoBackup.exames));
-
-            if (conteudoBackup.idPaciente) {
-                await AsyncStorage.setItem('@meu_id', conteudoBackup.idPaciente);
-            }
-            return { exames: conteudoBackup.exames, idPaciente: conteudoBackup.idPaciente };
+            // Quem chama valida o código e só então grava a lista (backup inválido não muda nada).
+            // Backups antigos só têm o ID de 6 dígitos (idPaciente); os novos têm também o código.
+            return {
+                exames: conteudoBackup.exames,
+                codigoPaciente: typeof conteudoBackup.codigoPaciente === 'string' ? conteudoBackup.codigoPaciente : null,
+                idAntigo: typeof conteudoBackup.idPaciente === 'string' ? conteudoBackup.idPaciente : null,
+            };
         } else {
             throw new Error('O arquivo localizado no Drive não possui uma estrutura de backup válida.');
         }
