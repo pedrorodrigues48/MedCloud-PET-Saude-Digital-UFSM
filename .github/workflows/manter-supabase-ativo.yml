@@ -1,0 +1,29 @@
+name: Manter Supabase ativo
+
+# No plano grátis, o Supabase pausa o projeto depois de alguns dias sem uso.
+# Uma consulta pequena por dia é suficiente para ele continuar ligado.
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # todo dia, 06:17 em Brasília
+  workflow_dispatch: # permite rodar na mão pela aba Actions
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulta leve ao banco
+        env:
+          # Chave pública (a mesma que está no portal). Não é segredo.
+          SUPABASE_URL: https://wkmbkipygdjinlezlftt.supabase.co
+          SUPABASE_KEY: sb_publishable__ArqbbdwN_zbCqkrRDcPXA_ZEKrmwYV
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "apikey: $SUPABASE_KEY" \
+            "$SUPABASE_URL/rest/v1/exames?select=id&limit=1")
+          echo "Resposta do Supabase: $status"
+          # Na fase 2 a leitura anônima fecha e a resposta pode virar 401;
+          # ainda assim a consulta chega ao banco e conta como uso.
+          case "$status" in 200|401) exit 0 ;; *) exit 1 ;; esac

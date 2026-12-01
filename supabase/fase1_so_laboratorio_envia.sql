@@ -1,38 +1,56 @@
 -- MedCloud - Segurança do banco, FASE 1
--- Objetivo: só o laboratório logado consegue enviar exames e laudos.
+-- Objetivo: só o laboratório logado envia exames e laudos, e ninguém de fora
+-- consegue apagar ou trocar PDF.
 --
--- ATENÇÃO: proposta ainda NÃO aplicada e NÃO testada no banco real.
--- Leia docs/SEGURANCA-BANCO.md antes. Rode no SQL Editor do Supabase.
--- Esta fase NÃO muda a leitura, então o app do paciente continua funcionando.
+-- Regras encontradas no projeto em 01/12/2026 (painel do Supabase):
+--   public.exames:   "Enable insert for anon", "Permitir inserção pública do portal" (INSERT, anon)
+--                    "Enable select for anon", "Permitir leitura pública anon"      (SELECT, anon)
+--   storage.objects (bucket laudos, papel public):
+--                    "Liberar Geral 1goc2i0_0" SELECT, "_1" INSERT, "_2" UPDATE, "_3" DELETE,
+--                    "PermitirLeituraPublica" SELECT, "PermitirUploadPublico" INSERT
+--
+-- A LEITURA continua aberta nesta fase, porque o app do paciente depende dela.
+-- Ela fecha na fase 2 (ver docs/SEGURANCA-BANCO.md).
+--
+-- Aplicar SÓ DEPOIS que o portal com login de verdade estiver no ar.
+-- Rodar no SQL Editor do Supabase. Tudo dentro de uma transação: ou aplica tudo, ou nada.
 
--- 1) Veja as regras que existem hoje (anote os nomes):
---    select policyname, cmd, roles from pg_policies where tablename = 'exames';
---    select policyname, cmd, roles from pg_policies where schemaname = 'storage' and tablename = 'objects';
+begin;
 
--- 2) Apague as regras que deixam QUALQUER PESSOA (anon) inserir.
---    Troque os nomes abaixo pelos que apareceram no passo 1.
--- drop policy "NOME_DA_REGRA_DE_INSERT_ANON" on public.exames;
--- drop policy "NOME_DA_REGRA_DE_UPLOAD_ANON" on storage.objects;
+-- 1) Tabela de exames: tira o INSERT de qualquer pessoa, dá INSERT só a quem está logado.
+drop policy if exists "Enable insert for anon" on public.exames;
+drop policy if exists "Permitir inserção pública do portal" on public.exames;
 
--- 3) Garanta que a proteção por linha está ligada.
 alter table public.exames enable row level security;
 
--- 4) Só usuário autenticado (laboratório) insere exame.
 create policy "laboratorio insere exames"
   on public.exames
   for insert
   to authenticated
   with check (true);
 
--- 5) Só usuário autenticado envia PDF para o bucket de laudos.
+-- 2) PDFs: tira enviar/alterar/apagar de qualquer pessoa.
+drop policy if exists "Liberar Geral 1goc2i0_1" on storage.objects;  -- INSERT
+drop policy if exists "Liberar Geral 1goc2i0_2" on storage.objects;  -- UPDATE
+drop policy if exists "Liberar Geral 1goc2i0_3" on storage.objects;  -- DELETE
+drop policy if exists "PermitirUploadPublico" on storage.objects;    -- INSERT
+
 create policy "laboratorio envia laudos"
   on storage.objects
   for insert
   to authenticated
   with check (bucket_id = 'laudos');
 
--- 6) Limite de tamanho e tipo de arquivo direto no bucket (10 MB, só PDF).
+-- 3) Só PDF, até 10 MB.
 update storage.buckets
    set file_size_limit = 10485760,
        allowed_mime_types = array['application/pdf']
  where id = 'laudos';
+
+commit;
+
+-- Conferência depois de aplicar (deve listar só SELECT para anon/public e INSERT para authenticated):
+--   select policyname, cmd, roles from pg_policies where schemaname = 'public' and tablename = 'exames';
+--   select policyname, cmd, roles from pg_policies where schemaname = 'storage' and tablename = 'objects';
+
+-- Para desfazer (volta exatamente ao estado de 01/12/2026), ver supabase/fase1_desfazer.sql
