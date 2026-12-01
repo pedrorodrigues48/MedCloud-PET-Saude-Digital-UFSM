@@ -2,7 +2,7 @@
 
 import pytest
 
-from _extrator import extrair_exames, extrair_id_paciente
+from _extrator import extrair_exames, extrair_id_paciente, normalizar_codigo
 
 
 def ler(*linhas: str) -> dict[str, str]:
@@ -82,6 +82,21 @@ def test_v11_id_do_paciente_exige_rotulo():
     assert extrair_id_paciente(["Prontuário nº 7654321"]) == "7654321"
     assert extrair_id_paciente(["Paciente: MARIA 12345678900", "Registro ANVISA 123456"]) is None
     assert extrair_id_paciente(["ID do Paciente: 123456789012"]) is None
+
+
+def test_codigo_novo_do_paciente():
+    assert extrair_id_paciente(["Código do paciente: ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"]) == "ABCDEFGHJKMNPQRSTVWXYZ012345"
+    # I/L viram 1 e O vira 0, como no app e no banco
+    assert extrair_id_paciente(["Código MedCloud abcd efgh jkmn pqrs tvwx yzol 2345"]) == "ABCDEFGHJKMNPQRSTVWXYZ012345"
+    # U não existe no alfabeto; código curto demais não é aceito
+    assert extrair_id_paciente(["Código do paciente: UBCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345"]) is None
+    assert extrair_id_paciente(["Código do paciente: ABCD-EFGH-JKMN"]) is None
+
+
+def test_normalizar_codigo():
+    assert normalizar_codigo(" abcd-efgh-jkmn-pqrs-tvwx-yz01-2345 ") == "ABCDEFGHJKMNPQRSTVWXYZ012345"
+    assert normalizar_codigo("510004") is None
+    assert normalizar_codigo("") is None
 
 
 # --- Exames parecidos não podem se confundir ---

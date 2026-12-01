@@ -257,6 +257,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
 const TAMANHO_MAXIMO_PDF = 10 * 1024 * 1024; // mesmo limite da API
 
+// ---------------------------------------------------------------------------
+// Código do paciente
+//
+// O app gera um código secreto de 28 caracteres (base32 Crockford, 140 bits).
+// Mesma regra do app, da API e do banco: maiúsculas, sem hífen/espaço,
+// I e L viram 1, O vira 0. O banco guarda só o hash do código.
+// ---------------------------------------------------------------------------
+
+const CODIGO_VALIDO = /^[0-9A-HJKMNP-TV-Z]{28}$/;
+const ID_ANTIGO = /^\d{5,10}$/;
+
+function normalizarCodigo(texto) {
+    const limpo = String(texto || '').toUpperCase().replace(/[^0-9A-Z]/g, '')
+        .replace(/[IL]/g, '1').replace(/O/g, '0');
+    return CODIGO_VALIDO.test(limpo) ? limpo : null;
+}
+
+function formatarCodigo(codigo) {
+    return codigo.match(/.{1,4}/g).join('-');
+}
+
+function avisoIdAntigo(antigo) {
+    return antigo ? ' Atenção: ID antigo de 6 dígitos. Peça ao paciente para atualizar o app; logo esse ID deixa de valer.' : '';
+}
+
+// Devolve { codigo, antigo } ou { erro }.
+function lerCodigoPaciente(texto) {
+    const valor = String(texto || '').trim();
+    if (!valor) return { codigo: '' };
+    if (ID_ANTIGO.test(valor)) return { codigo: valor, antigo: true };
+    const codigo = normalizarCodigo(valor);
+    if (!codigo) return { erro: 'Código do paciente inválido. Confira no app: são 28 letras e números.' };
+    return { codigo };
+}
+
 const CAMPOS_MANUAIS = [
     { id: 'valHemo', nome: 'Hemoglobina', uni: 'g/dL', ref: '12 - 17' },
     { id: 'valLeuco', nome: 'Leucócitos', uni: '/mm³', ref: '4000 - 11000' },
@@ -376,7 +411,7 @@ function coletarConferencia() {
         if (!nome) return { erro: 'Há um exame sem nome na conferência.' };
         if (!bruto || !Number.isFinite(valor)) return { erro: `Informe um valor numérico para "${nome}" ou desmarque o exame.` };
 
-        dados.push({ nome, valor, uni, ref: tr.querySelector('.conf-origem').dataset.ref || '' });
+        dados.push({ tipo: 'lab', nome, valor, uni, ref: tr.querySelector('.conf-origem').dataset.ref || '' });
     }
     return { dados };
 }
@@ -393,27 +428,37 @@ async function lerPdfNoServidor(file) {
     return resposta.json();
 }
 
-async function salvarExame({ patientId, category, file, payloadJSON }) {
+async function salvarExame({ patientId, antigo, category, file, payloadJSON }) {
     showStatus('Salvando documento de forma segura...', 'loading');
 
-    const nomeLimpo = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9.]/g, '_');
-    const fileName = `${Date.now()}_${nomeLimpo}`;
+    // Nome aleatório: ninguém adivinha o caminho de um laudo no bucket.
+    const caminho = `${crypto.randomUUID()}.pdf`;
 
-    const { error: uploadError } = await supabaseClient.storage.from('laudos').upload(fileName, file);
+    const { error: uploadError } = await supabaseClient.storage.from('laudos')
+        .upload(caminho, file, { contentType: 'application/pdf' });
     if (uploadError) throw new Error('Erro ao fazer upload: ' + uploadError.message);
 
-    const { data: urlData } = supabaseClient.storage.from('laudos').getPublicUrl(fileName);
+    // O banco guarda só o caminho; o app do paciente pede um link assinado de 5 minutos.
+    // Transição: o app antigo (ID de 6 dígitos) ainda precisa da URL pública.
+    const urlLaudo = antigo
+        ? supabaseClient.storage.from('laudos').getPublicUrl(caminho).data.publicUrl
+        : caminho;
 
     const { error: dbError } = await supabaseClient
         .from('exames')
         .insert([{
             paciente_id: patientId,
-            url_laudo: urlData.publicUrl,
+            url_laudo: urlLaudo,
             categoria: category,
             nome_arquivo: file.name,
             dados_estruturados: payloadJSON
         }]);
-    if (dbError) throw dbError;
+    if (dbError) {
+        if (/codigo_paciente_invalido/.test(dbError.message || '')) {
+            throw new Error('O banco não aceita mais o ID antigo de 6 dígitos. Peça ao paciente para atualizar o app e mostrar o código novo.');
+        }
+        throw new Error('Erro ao salvar o exame: ' + (dbError.message || 'tente de novo.'));
+    }
 }
 
 function limparFormulario() {
@@ -428,7 +473,9 @@ function limparFormulario() {
 // Fluxo principal de envio
 window.sendFile = async function () {
     const btn = document.getElementById('sendBtn');
-    let patientId = document.getElementById('patientId').value.trim();
+    const lido = lerCodigoPaciente(document.getElementById('patientId').value);
+    let patientId = lido.codigo || '';
+    let antigo = Boolean(lido.antigo);
     const category = document.getElementById('category').value;
     const file = document.getElementById('fileInput').files[0];
     const pacsUrl = document.getElementById('pacsLink') ? document.getElementById('pacsLink').value.trim() : '';
@@ -441,8 +488,8 @@ window.sendFile = async function () {
         showStatus('O PDF passa do limite de 10 MB.', 'error');
         return;
     }
-    if (patientId && !/^\d{5,10}$/.test(patientId)) {
-        showStatus('O ID do paciente deve ter só números (5 a 10 dígitos).', 'error');
+    if (lido.erro) {
+        showStatus(lido.erro, 'error');
         return;
     }
     if (pacsUrl && !/^https:\/\//i.test(pacsUrl)) {
@@ -466,12 +513,12 @@ window.sendFile = async function () {
     try {
         // ----- Exames laboratoriais: passo 2, o laboratório já conferiu -----
         if (category === 'Laboratoriais' && emConferencia) {
-            if (!patientId) throw new Error('Digite o ID do paciente.');
+            if (!patientId) throw new Error('Digite o código do paciente.');
             const { dados, erro } = coletarConferencia();
             if (erro) throw new Error(erro);
 
-            await salvarExame({ patientId, category, file, payloadJSON: dados });
-            showStatus(`Transmitido com sucesso (${dados.length} ${dados.length === 1 ? 'valor conferido' : 'valores conferidos'}).`, 'success');
+            await salvarExame({ patientId, antigo, category, file, payloadJSON: dados });
+            showStatus(`Transmitido com sucesso (${dados.length} ${dados.length === 1 ? 'valor conferido' : 'valores conferidos'}).${avisoIdAntigo(antigo)}`, 'success');
             limparFormulario();
             setTimeout(() => clearStatus(), 5000);
             return;
@@ -492,8 +539,13 @@ window.sendFile = async function () {
         }
 
         if (!patientId && extraido && extraido.patientId) {
-            patientId = extraido.patientId;
-            document.getElementById('patientId').value = patientId; // mostra na tela para conferência
+            const doPdf = lerCodigoPaciente(extraido.patientId);
+            if (doPdf.codigo) {
+                patientId = doPdf.codigo;
+                antigo = Boolean(doPdf.antigo);
+                // mostra na tela para conferência
+                document.getElementById('patientId').value = antigo ? patientId : formatarCodigo(patientId);
+            }
         }
 
         // ----- Exames laboratoriais: passo 1, mostrar para conferência -----
@@ -520,7 +572,7 @@ window.sendFile = async function () {
 
             mostrarConferencia(linhas, aviso);
             clearStatus();
-            if (!patientId) showStatus('Não achei o ID do paciente no PDF. Digite antes de confirmar.', 'error');
+            if (!patientId) showStatus('Não achei o código do paciente no PDF. Digite antes de confirmar.', 'error');
             document.getElementById('boxConferencia').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             return;
         }
@@ -528,22 +580,23 @@ window.sendFile = async function () {
         // ----- Demais categorias -----
         if (!patientId) {
             throw new Error(falhaLeitura
-                ? 'Não foi possível ler o PDF para achar o ID do paciente. Digite manualmente.'
-                : "Não foi possível encontrar o 'ID do Paciente' no PDF. Digite manualmente.");
+                ? 'Não foi possível ler o PDF para achar o código do paciente. Digite manualmente.'
+                : 'Não encontrei o código do paciente no PDF. Digite manualmente.');
         }
 
         let payloadJSON = [];
         if (category === 'Imagem') {
             const pacs = ((extraido && extraido.dadosClinicos) || []).find(d => d.tipo === 'pacs');
+            // Só o endereço do visualizador. Login e senha do PACS ficam no PDF, nunca no banco.
             if (pacsUrl) {
                 payloadJSON = [{ tipo: 'pacs', url: pacsUrl }];
             } else if (pacs) {
-                payloadJSON = [{ tipo: 'pacs', usuario: pacs.usuario || '', senha: pacs.senha || '', url: pacs.url || '' }];
+                payloadJSON = [{ tipo: 'pacs', url: pacs.url || '' }];
             }
         }
 
-        await salvarExame({ patientId, category, file, payloadJSON });
-        showStatus('Transmitido com sucesso!', 'success');
+        await salvarExame({ patientId, antigo, category, file, payloadJSON });
+        showStatus(`Transmitido com sucesso!${avisoIdAntigo(antigo)}`, 'success');
         limparFormulario();
         setTimeout(() => clearStatus(), 5000);
 
