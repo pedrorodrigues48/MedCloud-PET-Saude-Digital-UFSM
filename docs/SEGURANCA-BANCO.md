@@ -27,12 +27,52 @@ Resultado: resolve S2, S3 e S10. Ninguém de fora envia exame falso nem apaga ou
 
 ## Fase 2: paciente só vê o que é dele (mexe no app)
 
-1. Trocar o ID de 6 dígitos por um código secreto longo, gerado no app e guardado no celular.
-2. Fechar o `SELECT` público. O app passa a ler por uma função do banco que exige o código secreto.
-3. Bucket `laudos` privado. O app pede um link assinado com validade curta para abrir o PDF.
-4. Parar de gravar usuário e senha do PACS em `dados_estruturados`.
+Resolve S1 (leitura de exames de qualquer paciente), S4 (laudo com link público para sempre) e
+S5 (senha do PACS no banco). Exige o app novo (versão 2.0.0).
 
-Resultado: resolve S1, S4 e S5. Só dá para fazer junto com uma nova versão do app.
+### Como funciona
+
+- **Código do paciente.** O app gera um código secreto de 28 caracteres (base32 Crockford, 140 bits),
+  guardado no armazenamento seguro do celular e mostrado como texto e QR code. O laboratório lê o QR
+  com o leitor de código de barras (ele "digita" no campo), digita o código ou deixa a API achar
+  `Código do paciente: XXXX-...` no PDF. O banco **não guarda o código**: um gatilho troca o que o
+  laboratório envia em `paciente_id` pelo SHA-256 (`paciente_hash`).
+- **Leitura.** Ninguém lê a tabela `exames` com a chave publicável. O app chama
+  `exames_do_paciente(codigo)`, que devolve só as linhas daquele código (código errado: lista vazia).
+- **PDFs.** Bucket `laudos` privado, PDFs com nome aleatório (UUID). O app pede a
+  `POST /api/laudo-link` (API do portal, na Vercel) um link assinado de 5 minutos. A API usa a chave
+  secreta, que fica **só** nas variáveis de ambiente da Vercel: chama `liberar_laudo(codigo, exame_id)`
+  (só a chave secreta pode), que confere o dono e registra o acesso em `medcloud.acessos_laudo`.
+  Não existe regra de leitura do storage para `anon`: não dá para listar o bucket.
+- **PACS.** A API não devolve mais usuário e senha, o portal grava só o endereço do visualizador e o
+  gatilho apaga usuário/senha de qualquer exame que chegar. O app avisa que o login está no PDF.
+- **Defesas no banco.** `dados_estruturados` guarda só os campos conhecidos (`tipo`, `nome`, `valor`,
+  `uni`, `ref` e `url` com https). Exame de código novo só aceita PDF com caminho UUID do portal
+  (ninguém aponta o próprio exame para o laudo de outra pessoa). A API só assina nome de arquivo simples.
+- **Apagar no app** só remove do celular (o exame continua no laboratório), e o app diz isso.
+- **IDs antigos (6 dígitos).** O app novo guarda o ID antigo e a lista de exames que já tinha, e
+  baixa para o celular os PDFs antigos enquanto o bucket ainda é público. Para religar no servidor os
+  exames de um ID antigo a um código novo (o paciente mostra os dois no app), o administrador roda no
+  SQL Editor: `select medcloud.religar_paciente_legado('510004', 'XXXX-XXXX-...');`.
+  Não existe função pública para isso, de propósito (seria um jeito de testar todos os IDs de 6 dígitos).
+
+### Ordem para aplicar
+
+| # | Passo | O que quebra |
+| --- | --- | --- |
+| 0 | Conferir em **Authentication > Providers > Email** que *Allow new users to sign up* está **desligado** (quem está logado é tratado como laboratório). | Nada. |
+| 1 | Rodar [`supabase/fase2_1_preparar.sql`](../supabase/fase2_1_preparar.sql). | Nada para o app antigo: ele continua lendo as linhas de ID antigo e abrindo os links públicos. Exames enviados para código novo já ficam escondidos da leitura pública, ninguém mais lista o bucket e usuário/senha do PACS dos exames antigos são apagados. O banco passa a recusar `paciente_id` que não seja código novo nem ID de 6 dígitos. |
+| 2 | Na Vercel, criar `SUPABASE_SECRET_KEY` (chave secreta `sb_secret_...` do projeto; nunca no repositório nem no app) e publicar o portal novo (merge deste PR). Testar `POST /api/laudo-link` (sem a chave ela responde 503). | Nada. O portal aceita o código novo e, durante a transição, ainda o ID antigo (com aviso). |
+| 3 | Gerar e distribuir o APK 2.0.0 (EAS) e trocar o link de download do portal. Pacientes atualizam. | Nada. O app novo funciona com o bucket público ou privado. |
+| 4 | Depois que os pacientes atualizarem (sugestão: 2 a 4 semanas), rodar [`supabase/fase2_2_fechar.sql`](../supabase/fase2_2_fechar.sql). | **O app antigo para de ver exames e de abrir PDFs que não tinha baixado.** O banco recusa exame para ID antigo (o portal mostra "peça ao paciente para atualizar o app"). |
+
+Se algo der errado depois do passo 4: [`supabase/fase2_desfazer.sql`](../supabase/fase2_desfazer.sql)
+(parte A volta ao estado do passo 1; a parte B, comentada, desfaz também o passo 1).
+Usuário/senha do PACS apagados não voltam, de propósito.
+
+Os três arquivos foram testados num Postgres local que imita o Supabase (papéis `anon`,
+`authenticated`, `service_role`, schema `storage`), com `paciente_id` em `text`, `varchar` e `bigint`
+e `dados_estruturados` em `json` e `jsonb`, incluindo aplicar duas vezes e desfazer.
 
 ## Fase 3: QR code do médico
 
