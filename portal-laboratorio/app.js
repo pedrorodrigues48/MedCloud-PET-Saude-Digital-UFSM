@@ -230,6 +230,17 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('sendBtn').addEventListener('click', () => window.sendFile());
     document.getElementById('btnAdicionarExame').addEventListener('click', () => window.adicionarExameManual());
     document.getElementById('btnCancelarConferencia').addEventListener('click', () => window.cancelarConferencia());
+    document.getElementById('btnConfirmarConferencia').addEventListener('click', async (e) => {
+        const botao = e.currentTarget;
+        botao.disabled = true;
+        try {
+            await window.sendFile();
+        } finally {
+            botao.disabled = false;
+            // O resultado (sucesso ou erro) aparece perto do botão principal, lá em cima.
+            document.getElementById('statusMessage').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    });
 
     // Suporte a "Enter" no login
     document.getElementById('passLogin')?.addEventListener('keypress', function (e) {
