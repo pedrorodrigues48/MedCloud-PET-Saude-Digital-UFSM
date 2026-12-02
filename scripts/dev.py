@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import uvicorn
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 AQUI = Path(__file__).resolve().parents[1] / "portal-laboratorio"
@@ -29,6 +30,9 @@ _CABECALHOS = {
 
 @app.middleware("http")
 async def cabecalhos_de_seguranca(request, call_next):
+    if request.url.path.endswith(".py"):
+        # Na Vercel o código da API nunca é servido como arquivo; aqui também não.
+        return PlainTextResponse("Não encontrado", status_code=404)
     resposta = await call_next(request)
     resposta.headers.update(_CABECALHOS)
     return resposta
