@@ -4,11 +4,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedCloud - LIS Portal</title>
-    
-    <!-- Novo Arquivo de Estilos (Design Premium) -->
+    <title>MedCloud · Laboratório</title>
+
     <link rel="stylesheet" href="styles.css">
-    
+
     <!-- Bibliotecas locais com versão fixa (ver vendor/README.md) -->
     <link rel="stylesheet" href="vendor/phosphor/regular-2.1.2.css">
     <script src="vendor/supabase-2.119.0.js"></script>
@@ -16,229 +15,187 @@
 
 <body>
 
-    <!-- Tela de Login -->
-    <div id="loginScreen" class="card">
-        <div style="width: 72px; height: 72px; background: linear-gradient(135deg, var(--brand), #3b82f6); border-radius: 20px; display: flex; align-items: center; justify-content: center; color: white; font-size: 36px; margin: 0 auto 32px; box-shadow: 0 10px 20px rgba(37, 99, 235, 0.2);">
-            <i class="ph ph-heartbeat"></i>
-        </div>
-        <h2 style="text-align: center;">MedCloud LIS</h2>
-        <p class="subtitle" style="text-align: center;">Portal Administrativo Seguro</p>
+    <!-- Tela de login -->
+    <main id="loginScreen" class="tela-acesso">
+        <p class="marca">Med<b>Cloud</b> <span>Laboratório</span></p>
+        <h1>Entrar</h1>
+        <p class="subtitle">Acesso da equipe do laboratório.</p>
 
         <div class="form-group">
             <label for="userLogin">E-mail</label>
-            <div class="input-wrapper">
-                <i class="ph ph-envelope-simple"></i>
-                <input type="email" id="userLogin" placeholder="voce@laboratorio.com" autocomplete="username" autocapitalize="none" autocorrect="off">
-            </div>
+            <input type="email" id="userLogin" placeholder="voce@laboratorio.com" autocomplete="username" autocapitalize="none" autocorrect="off">
         </div>
-        
+
         <div class="form-group">
             <label for="passLogin">Senha</label>
-            <div class="input-wrapper">
-                <i class="ph ph-lock-key"></i>
-                <input type="password" id="passLogin" placeholder="••••••••" autocomplete="current-password" autocapitalize="none" autocorrect="off">
-            </div>
+            <input type="password" id="passLogin" autocomplete="current-password" autocapitalize="none" autocorrect="off">
         </div>
 
         <p id="avisoLogin" class="aviso-login" role="alert" style="display: none;"></p>
 
-        <button id="btnLogin">
-            Acessar Sistema <i class="ph ph-arrow-right"></i>
-        </button>
+        <button id="btnLogin">Entrar</button>
         <button type="button" id="btnEsqueci" class="link-simples">Esqueci minha senha</button>
 
-        <div style="padding-top: 24px; border-top: 1px solid var(--border); text-align: center;">
-            <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 16px; font-weight: 500;">
-                Paciente? Baixe seus laudos no celular
-            </p>
-            <a href="https://github.com/tiaginhoeumesmo-oss/medcloud-app/releases/download/v1.0.0/prontuario-app.apk"
-                download="MedCloud-Paciente.apk" class="btn-outline">
-                <i class="ph ph-android-logo" style="font-size: 24px; color: #10b981;"></i> 
-                Baixar App (APK)
-            </a>
-            <a href="qrcode.html" class="btn-outline" style="margin-top: 12px;">
-                <i class="ph ph-qr-code" style="font-size: 24px; color: var(--brand);"></i>
-                QR code do site
-            </a>
-        </div>
-    </div>
+        <section class="paciente">
+            <h2>É paciente?</h2>
+            <p>Veja seus laudos pelo app no celular.</p>
+            <div class="paciente-links">
+                <a href="https://github.com/tiaginhoeumesmo-oss/medcloud-app/releases/download/v1.0.0/prontuario-app.apk"
+                    download="MedCloud-Paciente.apk" class="btn-outline">
+                    <i class="ph ph-android-logo" aria-hidden="true"></i> Baixar o app (Android)
+                </a>
+                <a href="qrcode.html" class="btn-outline">
+                    <i class="ph ph-qr-code" aria-hidden="true"></i> QR code do site
+                </a>
+            </div>
+        </section>
+    </main>
 
     <!-- Tela para criar senha (link de convite ou de "esqueci minha senha") -->
-    <div id="senhaScreen" class="card" style="display: none;">
-        <h2 style="text-align: center;">Crie sua senha</h2>
-        <p class="subtitle" style="text-align: center;">Use pelo menos 10 caracteres.</p>
+    <main id="senhaScreen" class="tela-acesso" style="display: none;">
+        <p class="marca">Med<b>Cloud</b> <span>Laboratório</span></p>
+        <h1>Crie sua senha</h1>
+        <p class="subtitle">Use pelo menos 10 caracteres.</p>
 
         <div class="form-group">
             <label for="novaSenha">Nova senha</label>
-            <div class="input-wrapper">
-                <i class="ph ph-lock-key"></i>
-                <input type="password" id="novaSenha" autocomplete="new-password">
-            </div>
+            <input type="password" id="novaSenha" autocomplete="new-password">
         </div>
         <div class="form-group">
             <label for="novaSenhaConfirma">Repita a senha</label>
-            <div class="input-wrapper">
-                <i class="ph ph-lock-key"></i>
-                <input type="password" id="novaSenhaConfirma" autocomplete="new-password">
-            </div>
+            <input type="password" id="novaSenhaConfirma" autocomplete="new-password">
         </div>
         <p id="avisoSenha" class="aviso-login aviso-error" role="alert" style="display: none;"></p>
         <button type="button" id="btnSalvarSenha">Salvar senha e entrar</button>
-    </div>
+    </main>
 
-    <!-- Tela de Dashboard -->
-    <div id="dashboardScreen" class="card">
-        <div class="dashboard-header">
-            <div class="header-title">
-                <h2>Módulo de Transmissão</h2>
-                <p class="subtitle">Envio Inteligente para o Prontuário do Paciente</p>
-                <p class="usuario-logado"><i class="ph ph-user-circle"></i> <span id="usuarioLogado"></span></p>
+    <!-- Painel de envio -->
+    <div id="dashboardScreen">
+        <header class="barra">
+            <p class="marca">Med<b>Cloud</b> <span>Laboratório</span></p>
+            <div class="barra-usuario">
+                <span id="usuarioLogado" class="usuario-logado"></span>
+                <button id="btnSair" class="btn-sair">Sair</button>
             </div>
-            <button id="btnSair" class="btn-danger">
-                <i class="ph ph-sign-out"></i> Sair
-            </button>
-        </div>
+        </header>
 
-        <div class="grid-2">
-            <!-- Coluna Esquerda: Entrada de Dados Básicos -->
-            <div class="box">
-                <h3><i class="ph ph-file-pdf" style="color: #ef4444; font-size: 24px;"></i> 1. Documento do Paciente</h3>
-                
-                <div class="form-group">
-                    <label for="patientId">Código do paciente</label>
-                    <div class="input-wrapper">
-                        <i class="ph ph-identification-card"></i>
-                        <input type="text" id="patientId" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <main class="painel">
+            <h1>Enviar laudo</h1>
+            <p class="subtitle">O laudo vai para o prontuário do paciente no app.</p>
+
+            <div class="grid-2">
+                <section class="etapa">
+                    <h2><span class="num">1</span> Paciente e documento</h2>
+
+                    <div class="form-group">
+                        <label for="patientId">Código do paciente</label>
+                        <input type="text" id="patientId" class="campo-codigo" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                        <small class="dica-campo">Está no app do paciente, em texto e QR code. Leia o QR com o leitor ou digite. O ID antigo de 6 dígitos só vale até o fim da transição.</small>
                     </div>
-                    <small class="dica-campo">Aparece no app do paciente (texto e QR code). Leia o QR com o leitor de código ou digite. O ID antigo de 6 dígitos só vale até o fim da transição.</small>
-                </div>
-                
-                <div class="form-group">
-                    <label>Categoria Clínica</label>
-                    <div class="input-wrapper">
-                        <i class="ph ph-folders"></i>
+
+                    <div class="form-group">
+                        <label for="category">Categoria</label>
                         <select id="category">
-                            <option value="Laboratoriais">Exames Laboratoriais (Leitura Automática)</option>
-                            <option value="Imagem">Exames de Imagem (PACS)</option>
+                            <option value="Laboratoriais">Exames laboratoriais (leitura automática)</option>
+                            <option value="Imagem">Exames de imagem (PACS)</option>
                             <option value="Anatomopatológicos">Anatomopatológicos</option>
-                            <option value="Outros">Outros Documentos</option>
+                            <option value="Outros">Outros documentos</option>
                         </select>
                     </div>
-                </div>
-                
-                <div class="form-group" style="margin-bottom: 0;">
-                    <label>Laudo PDF Original</label>
-                    <label class="file-upload-wrapper">
-                        <div class="file-upload-content">
-                            <i class="ph ph-upload-simple"></i>
-                            <span id="fileNameDisplay">Clique para anexar PDF</span>
-                        </div>
-                        <input type="file" id="fileInput" accept=".pdf">
-                    </label>
-                </div>
-            </div>
 
-            <!-- Coluna Direita: Fluxos Específicos e Envio -->
-            <div class="box">
-                <!-- Fluxo Laboratório (IA) -->
-                <div id="boxLaboratorio" class="active">
-                    <h3><i class="ph ph-flask" style="color: #8b5cf6; font-size: 24px;"></i> 2. Leitura Automatizada (Laboratório)</h3>
-                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
-                        O sistema lê o PDF e mostra os valores para você <strong>conferir antes de enviar</strong>. Se preferir, digite os valores críticos aqui: o que você digitar vale mais que a leitura.
-                    </p>
-                    
-                    <div class="json-panel">
+                    <div class="form-group sem-margem">
+                        <label for="fileInput">Laudo em PDF</label>
+                        <label class="file-upload-wrapper">
+                            <span class="file-upload-content">
+                                <i class="ph ph-file-pdf" aria-hidden="true"></i>
+                                <span id="fileNameDisplay">Clique para anexar PDF</span>
+                            </span>
+                            <input type="file" id="fileInput" accept=".pdf">
+                        </label>
+                    </div>
+                </section>
+
+                <section class="etapa">
+                    <!-- Exames laboratoriais: leitura do PDF -->
+                    <div id="boxLaboratorio" class="active">
+                        <h2><span class="num">2</span> Leitura do laudo</h2>
+                        <p class="texto-ajuda">
+                            O sistema lê o PDF e mostra os valores para você <strong>conferir antes de enviar</strong>. Se preferir, digite os valores críticos aqui: o que você digitar vale mais que a leitura.
+                        </p>
+
                         <div class="json-grid">
                             <div class="json-item">
-                                <label>Hemoglobina (g/dL)</label>
+                                <label for="valHemo">Hemoglobina <span class="unid">g/dL</span></label>
                                 <input type="number" id="valHemo" placeholder="Automático" step="0.1">
                             </div>
                             <div class="json-item">
-                                <label>Leucócitos (/mm³)</label>
+                                <label for="valLeuco">Leucócitos <span class="unid">/mm³</span></label>
                                 <input type="number" id="valLeuco" placeholder="Automático">
                             </div>
                             <div class="json-item">
-                                <label>Glicose (mg/dL)</label>
+                                <label for="valGlico">Glicose <span class="unid">mg/dL</span></label>
                                 <input type="number" id="valGlico" placeholder="Automático" step="0.1">
                             </div>
                             <div class="json-item">
-                                <label>Potássio (mEq/L)</label>
+                                <label for="valPota">Potássio <span class="unid">mEq/L</span></label>
                                 <input type="number" id="valPota" placeholder="Automático" step="0.1">
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Fluxo PACS (Imagem) -->
-                <div id="boxImagem">
-                    <h3><i class="ph ph-image" style="color: #0ea5e9; font-size: 24px;"></i> 2. Integração PACS (Imagem)</h3>
-                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
-                        Insira o link seguro do visualizador DICOM/PACS para acesso remoto.
-                    </p>
-                    
-                    <div class="form-group">
-                        <label>Link PACS Viewer</label>
-                        <div class="input-wrapper">
-                            <i class="ph ph-link"></i>
+                    <!-- Exames de imagem: link do PACS -->
+                    <div id="boxImagem">
+                        <h2><span class="num">2</span> Link do PACS</h2>
+                        <p class="texto-ajuda">Cole o link seguro do visualizador DICOM/PACS.</p>
+                        <div class="form-group">
+                            <label for="pacsLink">Link do visualizador</label>
                             <input type="url" id="pacsLink" placeholder="https://pacs.hospital.com/viewer?id=...">
                         </div>
                     </div>
-                </div>
 
-                <!-- Fluxo Padrão (Outros) -->
-                <div id="boxOutros">
-                    <h3><i class="ph ph-file-text" style="color: #f59e0b; font-size: 24px;"></i> 2. Envio Direto</h3>
-                    <div class="info-alert">
-                        <i class="ph ph-info"></i>
-                        <p>Para laudos desta categoria, não há extração automatizada de dados nem vínculo com visualizador PACS. O PDF será arquivado e entregue ao paciente de forma integral.</p>
+                    <!-- Outras categorias: envio direto -->
+                    <div id="boxOutros">
+                        <h2><span class="num">2</span> Envio direto</h2>
+                        <p class="info-alert">Nesta categoria não há leitura automática nem link de PACS. O PDF é arquivado e entregue inteiro ao paciente.</p>
                     </div>
-                    <br>
+
+                    <button id="sendBtn">Enviar</button>
+                    <div id="statusMessage" role="status" style="display: none;"></div>
+                </section>
+            </div>
+
+            <!-- Conferência dos valores lidos (só para exames laboratoriais) -->
+            <section id="boxConferencia" class="etapa" style="display: none;">
+                <h2><span class="num">3</span> Confira antes de enviar</h2>
+                <p class="texto-ajuda">
+                    Compare cada valor com a linha original do laudo. Corrija o que estiver errado e desmarque o que não deve ir para o paciente.
+                </p>
+                <p id="avisoConferencia" class="conf-aviso" style="display: none;"></p>
+                <div class="conf-rolagem">
+                    <table class="conf-tabela">
+                        <thead>
+                            <tr>
+                                <th>Enviar</th>
+                                <th>Exame</th>
+                                <th>Valor</th>
+                                <th>Unidade</th>
+                                <th>Linha original do laudo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="corpoConferencia"></tbody>
+                    </table>
                 </div>
-
-                <!-- Botão de Envio e Status -->
-                <button id="sendBtn">
-                    <i class="ph ph-paper-plane-tilt"></i> Enviar e Processar
-                </button>
-                <div id="statusMessage" style="display: none;"></div>
-            </div>
-        </div>
-
-        <!-- Conferência dos valores lidos (só para exames laboratoriais) -->
-        <div id="boxConferencia" class="box" style="display: none;">
-            <h3><i class="ph ph-list-checks" style="color: #10b981; font-size: 24px;"></i> 3. Confira antes de enviar</h3>
-            <p class="conf-ajuda">
-                Compare cada valor com a linha original do laudo. Corrija o que estiver errado e desmarque o que não deve ir para o paciente.
-            </p>
-            <p id="avisoConferencia" class="conf-aviso" style="display: none;"></p>
-            <div class="conf-rolagem">
-                <table class="conf-tabela">
-                    <thead>
-                        <tr>
-                            <th>Enviar</th>
-                            <th>Exame</th>
-                            <th>Valor</th>
-                            <th>Unidade</th>
-                            <th>Linha original do laudo</th>
-                        </tr>
-                    </thead>
-                    <tbody id="corpoConferencia"></tbody>
-                </table>
-            </div>
-            <div class="conf-acoes">
-                <button type="button" id="btnConfirmarConferencia" class="btn-confirmar">
-                    <i class="ph ph-check-circle"></i> Confirmar e enviar
-                </button>
-                <button type="button" id="btnAdicionarExame" class="btn-secundario">
-                    <i class="ph ph-plus"></i> Adicionar exame
-                </button>
-                <button type="button" id="btnCancelarConferencia" class="btn-secundario">
-                    <i class="ph ph-x"></i> Cancelar conferência
-                </button>
-            </div>
-        </div>
+                <div class="conf-acoes">
+                    <button type="button" id="btnConfirmarConferencia" class="btn-confirmar">Confirmar e enviar</button>
+                    <button type="button" id="btnAdicionarExame" class="btn-secundario">
+                        <i class="ph ph-plus" aria-hidden="true"></i> Adicionar exame
+                    </button>
+                    <button type="button" id="btnCancelarConferencia" class="btn-secundario">Cancelar conferência</button>
+                </div>
+            </section>
+        </main>
     </div>
 
-    <!-- Novo Arquivo de Lógica -->
     <script src="app.js"></script>
 </body>
 </html>
