@@ -3,6 +3,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
+const NOME_BACKUP = 'medcloud_backup.json';
+const BUSCA_BACKUP = encodeURIComponent(`name='${NOME_BACKUP}' and trashed=false`);
+
+/** Erro de quando a pessoa fecha a tela de login do Google: não é falha, não mostra alerta. */
+function erroCancelado() {
+    return Object.assign(new Error('Login do Google cancelado.'), { cancelado: true });
+}
+
 // Inicialização da biblioteca de autenticação
 GoogleSignin.configure({
     scopes: ['https://www.googleapis.com/auth/drive.file'],
@@ -31,17 +39,30 @@ async function obterTokenValido() {
         if (response && response.type !== 'success') {
             response = await GoogleSignin.signIn();
         }
-        
+
+        if (response && response.type === 'cancelled') throw erroCancelado();
         if (response && response.type !== 'success') {
             throw new Error(`Autenticação não concluída (${response.type || 'desconhecido'}).`);
         }
-        
+
         const tokens = await GoogleSignin.getTokens();
         return tokens.accessToken;
     } catch (error: any) {
+        if (error?.cancelado) throw error;
         console.error('Falha na autenticação do Google:', error);
         throw new Error('Erro na conta Google: ' + (error.message || 'Falha desconhecida.'));
     }
+}
+
+/** Id do arquivo de backup do MedCloud no Drive, ou null se ainda não existe. */
+async function idDoBackup(accessToken: string): Promise<string | null> {
+    const resposta = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${BUSCA_BACKUP}&orderBy=modifiedTime desc&fields=files(id)`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    if (!resposta.ok) throw new Error('Não foi possível acessar o seu Google Drive agora. Tente de novo.');
+    const dados = await resposta.json();
+    return dados.files?.[0]?.id ?? null;
 }
 
 /**
@@ -79,10 +100,15 @@ export async function salvarBackupNoDrive(codigoPaciente: string, idAntigo: stri
             pacoteBackup +
             closeDelimiter;
 
+        // Atualiza o backup que já existe em vez de criar outro: cada cópia guardaria o código de novo.
+        const existente = await idDoBackup(accessToken);
+        const endereco = existente
+            ? `https://www.googleapis.com/upload/drive/v3/files/${existente}?uploadType=multipart`
+            : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
         const resposta = await fetch(
-            'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+            endereco,
             {
-                method: 'POST',
+                method: existente ? 'PATCH' : 'POST',
                 headers: {
                     Authorization: `Bearer ${accessToken}`,
                     'Content-Type': `multipart/related; boundary=${boundary}`,
@@ -92,12 +118,14 @@ export async function salvarBackupNoDrive(codigoPaciente: string, idAntigo: stri
         );
 
         if (!resposta.ok) {
-            const logErro = await resposta.text();
-            throw new Error(`Erro na API do Drive: ${logErro}`);
+            // O texto de erro do Google é técnico (e em inglês): fica só no log.
+            console.warn('Drive recusou o backup:', resposta.status);
+            throw new Error('Não foi possível salvar no seu Google Drive agora. Tente de novo.');
         }
 
         return true;
     } catch (error: any) {
+        if (error?.cancelado) throw error;
         throw new Error(error.message || 'Falha ao enviar arquivo para o Drive.');
     }
 }
@@ -109,29 +137,22 @@ export async function restaurarBackupDoDrive() {
     try {
         const accessToken = await obterTokenValido();
 
-        const listaResponse = await fetch(
-            `https://www.googleapis.com/drive/v3/files?q=mimeType='application/json' and trashed=false&orderBy=modifiedTime desc&fields=files(id,name)`,
-            {
-                method: 'GET',
-                headers: { Authorization: `Bearer ${accessToken}` },
-            }
-        );
-
-        const dadosLista = await listaResponse.json();
-
-        if (!dadosLista.files || dadosLista.files.length === 0) {
+        // Só o arquivo do MedCloud, pelo nome (antes pegava qualquer JSON criado pelo app).
+        const idBackup = await idDoBackup(accessToken);
+        if (!idBackup) {
             throw new Error('Nenhum arquivo de backup do MedCloud foi localizado nesta conta.');
         }
 
-        const arquivoBackup = dadosLista.files[0];
-
         const downloadResponse = await fetch(
-            `https://www.googleapis.com/drive/v3/files/${arquivoBackup.id}?alt=media`,
+            `https://www.googleapis.com/drive/v3/files/${idBackup}?alt=media`,
             {
                 method: 'GET',
                 headers: { Authorization: `Bearer ${accessToken}` },
             }
         );
+        if (!downloadResponse.ok) {
+            throw new Error('Não foi possível baixar o backup do seu Google Drive agora. Tente de novo.');
+        }
 
         const conteudoBackup = await downloadResponse.json();
 
@@ -147,6 +168,7 @@ export async function restaurarBackupDoDrive() {
             throw new Error('O arquivo localizado no Drive não possui uma estrutura de backup válida.');
         }
     } catch (error: any) {
+        if (error?.cancelado) throw error;
         throw new Error(error.message || 'Falha ao baixar restauração do Drive.');
     }
 }

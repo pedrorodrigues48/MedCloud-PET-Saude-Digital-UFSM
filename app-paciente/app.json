@@ -20,7 +20,8 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "com.troapps.apppacientelaudo"
+      "package": "com.troapps.apppacientelaudo",
+      "allowBackup": false
     },
     "web": {
       "favicon": "./assets/favicon.png"
