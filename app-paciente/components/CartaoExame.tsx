@@ -29,7 +29,7 @@ export default function CartaoExame({ exame, abrindo, lendo, onVerPdf, onVerImag
         <View style={styles.titulos}>
           <Text style={styles.nome} numberOfLines={1}>{exame.nome}</Text>
           <View style={styles.metaLinha}>
-            <View style={[styles.tampa, { backgroundColor: corCategoria[exame.categoria] ?? cor.bordaCampo }]} />
+            <View style={[styles.marcador, { backgroundColor: corCategoria[exame.categoria] ?? cor.bordaCampo }]} />
             <Text style={styles.meta}>{exame.categoria}, {exame.data}</Text>
           </View>
         </View>
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   titulos: { flex: 1, marginRight: 12 },
   nome: { fontFamily: fonte.forte, fontSize: 16, color: cor.tinta },
   metaLinha: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  tampa: { width: 10, height: 7, borderRadius: 2 },
+  marcador: { width: 8, height: 8, borderRadius: 2 },
   meta: { fontFamily: fonte.regular, fontSize: 13, color: cor.tinta3 },
   remover: { padding: 4 },
   valores: { marginHorizontal: 16, borderTopWidth: 1, borderColor: cor.linha },

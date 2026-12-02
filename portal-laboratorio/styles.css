@@ -168,7 +168,7 @@ h2 {
     color: var(--verde-luz);
 }
 
-.arte-tubos {
+.arte-exames {
     display: block;
     width: 100%;
     max-width: 420px;
@@ -214,7 +214,7 @@ h2 {
         padding: 20px;
     }
 
-    .arte-tubos {
+    .arte-exames {
         max-width: 240px;
         margin-top: 0;
     }
