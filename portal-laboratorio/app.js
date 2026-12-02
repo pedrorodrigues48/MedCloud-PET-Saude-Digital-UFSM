@@ -373,7 +373,8 @@ function adicionarLinhaConferencia(dado) {
     } else {
         tdOrigem.appendChild(criar('code', {}, dado.linha || ''));
         if (dado.suspeito) {
-            tdOrigem.appendChild(criar('span', { class: 'selo selo-alerta' }, 'Valor fora do esperado. Confira no laudo.'));
+            const motivo = dado.alerta || 'Valor fora do esperado. Confira no laudo.';
+            tdOrigem.appendChild(criar('span', { class: 'selo selo-alerta' }, motivo));
         }
     }
 

@@ -200,3 +200,70 @@ def test_formato_americano_de_decimal():
 def test_laudo_vazio():
     assert extrair_exames([]) == []
     assert extrair_exames(["LAUDO DE ULTRASSONOGRAFIA", "Fígado de dimensões normais."]) == []
+
+
+# --- Unidade, valores repetidos e números quebrados ---
+
+
+@pytest.mark.parametrize(
+    ("linha", "unidade"),
+    [
+        ("Creatinina 88 umol/L", "umol/L"),
+        ("Glicose 5,5 mmol/L", "mmol/L"),
+        ("Hemoglobina 13,5 g/L", "g/L"),
+        ("Cálcio Total 2,4 mmol/L", "mmol/L"),
+    ],
+)
+def test_unidade_diferente_do_catalogo_e_marcada(linha, unidade):
+    (item,) = extrair_exames([linha])
+    assert item["suspeito"] is True
+    assert unidade in item["alerta"]
+
+
+@pytest.mark.parametrize(
+    "linha",
+    [
+        "Glicose 92 mg/dL",
+        "Sódio 140 mmol/L",
+        "TGO 25 UI/L",
+        "TSH 2,1 µUI/mL",
+        "TSH 2,1 mUI/L",
+        "Ferro Sérico 80 mcg/dL",
+        "eTFG 95 mL/min/1,73m²",
+        "Hemoglobina 14,2 g/dL 13,5 a 17,5",
+    ],
+)
+def test_unidade_equivalente_nao_e_marcada(linha):
+    (item,) = extrair_exames([linha])
+    assert item["suspeito"] is False
+    assert item["alerta"] == ""
+
+
+def test_dois_valores_diferentes_para_o_mesmo_exame():
+    (item,) = extrair_exames(["Glicose 95 mg/dL", "Glicose 250 mg/dL"])
+    assert item["valor"] == "95"
+    assert item["suspeito"] is True
+    assert "95, 250" in item["alerta"]
+
+
+def test_mesmo_valor_repetido_nao_e_conflito():
+    (item,) = extrair_exames(["Glicose 95 mg/dL", "Glicose 95 mg/dL"])
+    assert item["suspeito"] is False
+
+
+def test_resultado_anterior_e_ignorado():
+    assert ler("Resultado anterior: Glicose 110 mg/dL", "Glicose 92 mg/dL") == {"Glicose": "92"}
+    assert ler("Histórico Glicose 110 mg/dL") == {}
+
+
+def test_sinal_negativo_e_numero_quebrado_ficam_de_fora():
+    assert ler("Hemoglobina -13,5 g/dL") == {}
+    assert ler("Hemoglobina 1 3,5 g/dL") == {}
+    assert ler("Glicose 1e5") == {}
+    # traço de tabela, com espaço, continua valendo
+    assert ler("Glicose - 95 mg/dL") == {"Glicose": "95"}
+
+
+def test_referencia_sem_unidade_nao_parece_numero_quebrado():
+    (item,) = extrair_exames(["TSH 2,5 0,4 a 4,0"])
+    assert (item["valor"], item["ref"]) == ("2.5", "0.4 - 4")
