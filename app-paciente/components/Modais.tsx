@@ -1,34 +1,8 @@
 import React from 'react';
-import { Dimensions, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { formatarCodigo } from '../lib/codigoPaciente';
-import { cor, fonte, fonteMono, fonteMonoForte, raio } from '../lib/tema';
+import { cor, fonte, fonteMono, fonteMonoForte } from '../lib/tema';
 import Botao from './Botao';
-import QrCodigo from './QrCodigo';
-
-const LARGURA_TELA = Dimensions.get('window').width;
-
-type ModalQrProps = {
-  visivel: boolean;
-  codigo: string | null;
-  onFechar: () => void;
-};
-
-/** QR code grande para o laboratório ler. */
-export function ModalQr({ visivel, codigo, onFechar }: ModalQrProps) {
-  return (
-    <Modal visible={visivel} animationType="fade" transparent onRequestClose={onFechar}>
-      <View style={styles.fundoCentro}>
-        <View style={styles.cartaoQr}>
-          <Text style={styles.titulo}>Mostre para o laboratório</Text>
-          {codigo ? <QrCodigo texto={formatarCodigo(codigo)} tamanho={Math.min(LARGURA_TELA - 100, 300)} /> : null}
-          <Text style={styles.codigo} selectable>{codigo ? formatarCodigo(codigo) : ''}</Text>
-          <Botao titulo="Fechar" tipo="contorno" onPress={onFechar} estilo={styles.botaoLargo} />
-        </View>
-      </View>
-    </Modal>
-  );
-}
 
 type Ponto = { data: string; valor: number };
 
@@ -84,25 +58,9 @@ export function ModalGrafico({ visivel, marcador, pontos, onFechar }: ModalGrafi
 }
 
 const styles = StyleSheet.create({
-  fundoCentro: { flex: 1, backgroundColor: cor.sombraModal, justifyContent: 'center', alignItems: 'center' },
   fundoBaixo: { flex: 1, backgroundColor: cor.sombraModal, justifyContent: 'flex-end' },
-  cartaoQr: {
-    backgroundColor: cor.fundo,
-    borderRadius: raio,
-    padding: 20,
-    alignItems: 'center',
-    marginHorizontal: 20,
-  },
   titulo: { fontFamily: fonte.forte, fontSize: 18, color: cor.tinta, marginBottom: 4 },
   subtitulo: { fontFamily: fonte.regular, fontSize: 13, color: cor.tinta3 },
-  codigo: {
-    fontFamily: fonteMonoForte,
-    fontSize: 14,
-    color: cor.tinta,
-    marginVertical: 16,
-    textAlign: 'center',
-  },
-  botaoLargo: { alignSelf: 'stretch' },
   folha: {
     backgroundColor: cor.fundo,
     padding: 20,

@@ -1,9 +1,10 @@
 // Cores e medidas do app. Mesmo visual do portal do laboratório:
-// fundo branco, texto quase preto, linhas finas e um único verde para ação.
+// fundo branco, verde escuro no topo, um verde para ação e as cores das
+// tampas dos tubos de coleta para marcar a categoria do exame.
 export const cor = {
   fundo: '#FFFFFF',
   fundoSutil: '#F6F7F6',
-  tinta: '#141414',
+  tinta: '#14211C',
   tinta2: '#4A4A4A',
   tinta3: '#6B6B6B',
   linha: '#E4E4E4',
@@ -11,10 +12,21 @@ export const cor = {
   verde: '#0B6E4F',
   verdeEscuro: '#08573E',
   verdeClaro: '#E7F2ED',
+  verdeNoite: '#0F3B2E',
+  verdeLuz: '#86D4B2',
+  liquido: '#EFD98F',
   alertaFundo: '#FFF7E0',
   alertaTinta: '#6E4300',
   erro: '#A1271C',
   sombraModal: 'rgba(20, 20, 20, 0.55)',
+};
+
+/** Cor da tampa do tubo de coleta usada como marca de cada categoria. */
+export const corCategoria: Record<string, string> = {
+  Laboratoriais: '#8F7CC7',
+  Imagem: '#4A8FD1',
+  'Anatomopatológicos': '#E3B23C',
+  Outros: '#9AA3A0',
 };
 
 export const raio = 8;

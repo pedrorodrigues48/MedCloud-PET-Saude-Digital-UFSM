@@ -1,3 +1,4 @@
+import { Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Notifications from 'expo-notifications';
@@ -21,8 +22,9 @@ import {
 } from 'react-native';
 
 import CartaoExame from '../components/CartaoExame';
-import { ModalGrafico, ModalQr } from '../components/Modais';
-import PainelTopo from '../components/PainelTopo';
+import FolhaCodigo from '../components/FolhaCodigo';
+import Marca from '../components/Marca';
+import { ModalGrafico } from '../components/Modais';
 import { formatarCodigo } from '../lib/codigoPaciente';
 import {
   buscarExamesDoServidor,
@@ -33,7 +35,7 @@ import {
   lerValoresDoPdf,
 } from '../lib/exames';
 import { guardarIdAntigo, IdentidadePaciente, obterOuCriarCodigo, trocarCodigo } from '../lib/paciente';
-import { cor, fonte } from '../lib/tema';
+import { cor, corCategoria, fonte } from '../lib/tema';
 import { restaurarBackupDoDrive, salvarBackupNoDrive } from '../services/driveService';
 
 Notifications.setNotificationHandler({
@@ -360,12 +362,24 @@ export default function TelaInicial() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={cor.fundo} />
+      <StatusBar barStyle="light-content" backgroundColor={cor.verdeNoite} />
       <View style={styles.header}>
-        <Text style={styles.marca}>
-          Med<Text style={styles.marcaVerde}>Cloud</Text>
-        </Text>
+        <View style={styles.headerTopo}>
+          <Marca />
+          <Pressable
+            onPress={() => setQrAberto(true)}
+            style={({ pressed }) => [styles.botaoCodigo, pressed && styles.botaoCodigoPressionado]}
+            accessibilityRole="button"
+            accessibilityLabel="Ver meu código de paciente e QR code"
+          >
+            <Feather name="maximize" size={16} color="#FFFFFF" />
+            <Text style={styles.botaoCodigoTexto}>Meu código</Text>
+          </Pressable>
+        </View>
         <Text style={styles.headerTitulo}>Meus exames</Text>
+        <Text style={styles.headerResumo}>
+          {loading ? 'Carregando…' : exames.length === 1 ? '1 laudo guardado neste celular' : `${exames.length} laudos guardados neste celular`}
+        </Text>
       </View>
 
       <FlatList
@@ -375,14 +389,6 @@ export default function TelaInicial() {
         refreshControl={<RefreshControl refreshing={atualizando} onRefresh={atualizarManual} colors={[cor.verde]} tintColor={cor.verde} />}
         ListHeaderComponent={
           <>
-            <PainelTopo
-              identidade={identidade}
-              sincronizando={syncing}
-              onMostrarQr={() => setQrAberto(true)}
-              onGuardarCopia={guardarCodigo}
-              onSalvarBackup={executarBackupSistema}
-              onRestaurarBackup={executarRestauracaoSistema}
-            />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtros}>
               {CATEGORIAS.map((cat) => {
                 const ativo = abaAtiva === cat;
@@ -394,6 +400,7 @@ export default function TelaInicial() {
                     accessibilityRole="button"
                     accessibilityState={{ selected: ativo }}
                   >
+                    {corCategoria[cat] ? <View style={[styles.tampa, { backgroundColor: corCategoria[cat] }]} /> : null}
                     <Text style={[styles.filtroTexto, ativo && styles.filtroTextoAtivo]}>{cat}</Text>
                   </Pressable>
                 );
@@ -431,7 +438,15 @@ export default function TelaInicial() {
         )}
       />
 
-      <ModalQr visivel={qrAberto} codigo={identidade?.codigo ?? null} onFechar={() => setQrAberto(false)} />
+      <FolhaCodigo
+        visivel={qrAberto}
+        identidade={identidade}
+        sincronizando={syncing}
+        onFechar={() => setQrAberto(false)}
+        onGuardarCopia={guardarCodigo}
+        onSalvarBackup={executarBackupSistema}
+        onRestaurarBackup={executarRestauracaoSistema}
+      />
       <ModalGrafico
         visivel={graficoAberto}
         marcador={marcadorSelecionado}
@@ -445,21 +460,34 @@ export default function TelaInicial() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: cor.fundo },
   header: {
+    backgroundColor: cor.verdeNoite,
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderColor: cor.linha,
+    paddingTop: 16,
+    paddingBottom: 20,
   },
-  marca: { fontFamily: fonte.forte, fontSize: 14, color: cor.tinta },
-  marcaVerde: { color: cor.verde },
-  headerTitulo: { fontFamily: fonte.forte, fontSize: 26, color: cor.tinta, marginTop: 4, letterSpacing: -0.3 },
+  headerTopo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  botaoCodigo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  botaoCodigoPressionado: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  botaoCodigoTexto: { fontFamily: fonte.medio, fontSize: 14, color: '#FFFFFF' },
+  headerTitulo: { fontFamily: fonte.forte, fontSize: 28, color: '#FFFFFF', marginTop: 18, letterSpacing: -0.4 },
+  headerResumo: { fontFamily: fonte.regular, fontSize: 14, color: 'rgba(255,255,255,0.72)', marginTop: 2 },
   lista: { paddingBottom: 40 },
   itemLista: { paddingHorizontal: 20 },
   filtros: { paddingHorizontal: 20, paddingVertical: 14, gap: 8 },
   filtro: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
     minHeight: 36,
-    justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: 18,
     borderWidth: 1,
@@ -469,6 +497,7 @@ const styles = StyleSheet.create({
   filtroAtivo: { backgroundColor: cor.verdeClaro, borderColor: cor.verde },
   filtroTexto: { fontFamily: fonte.medio, fontSize: 14, color: cor.tinta2 },
   filtroTextoAtivo: { fontFamily: fonte.forte, color: cor.verdeEscuro },
+  tampa: { width: 10, height: 7, borderRadius: 2 },
   carregando: { marginTop: 40 },
   vazio: { paddingHorizontal: 20, paddingTop: 32 },
   vazioTitulo: { fontFamily: fonte.forte, fontSize: 17, color: cor.tinta },
