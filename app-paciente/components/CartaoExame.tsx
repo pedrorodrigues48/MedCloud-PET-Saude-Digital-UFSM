@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ehValorLaboratorial, Exame } from '../lib/exames';
-import { cor, fonte, fonteMono, fonteMonoForte, raio } from '../lib/tema';
+import { cor, fonte, fonteMonoForte, raio } from '../lib/tema';
 import Botao from './Botao';
 
 type Props = {
@@ -28,7 +28,7 @@ export default function CartaoExame({ exame, abrindo, lendo, onVerPdf, onVerImag
       <View style={styles.topo}>
         <View style={styles.titulos}>
           <Text style={styles.nome} numberOfLines={1}>{exame.nome}</Text>
-          <Text style={styles.meta}>{exame.categoria} · {exame.data}</Text>
+          <Text style={styles.meta}>{exame.categoria}, {exame.data}</Text>
         </View>
         <Pressable
           onPress={onRemover}
@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
   valorPressionado: { backgroundColor: cor.fundoSutil },
   valorNome: { flex: 1, fontFamily: fonte.regular, fontSize: 14, color: cor.tinta2 },
   valorNumero: { fontFamily: fonteMonoForte, fontSize: 15, color: cor.tinta },
-  valorUnidade: { fontFamily: fonteMono, fontSize: 12, color: cor.tinta3 },
+  valorUnidade: { fontFamily: fonte.regular, fontSize: 12, color: cor.tinta3 },
   acoes: {
     flexDirection: 'row',
     flexWrap: 'wrap',
