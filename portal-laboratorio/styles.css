@@ -473,7 +473,7 @@ select {
 }
 
 input::placeholder {
-    color: #9a9a9a;
+    color: var(--tinta-3); /* #9a9a9a não passava no contraste mínimo (4,5:1) */
 }
 
 input:hover,
@@ -483,7 +483,9 @@ select:hover {
 
 input:focus,
 select:focus {
-    outline: none;
+    /* Contorno visível (WCAG 2.4.7): só o halo claro quase não aparecia no branco. */
+    outline: 2px solid var(--verde);
+    outline-offset: 2px;
     border-color: var(--verde);
     box-shadow: 0 0 0 3px var(--verde-claro);
 }
@@ -519,6 +521,12 @@ select:focus {
 .file-upload-wrapper:focus-within {
     border-color: var(--verde);
     background: var(--verde-claro);
+}
+
+/* O campo de arquivo é invisível (opacity: 0); o contorno do foco vai na moldura. */
+.file-upload-wrapper:has(input:focus-visible) {
+    outline: 2px solid var(--verde);
+    outline-offset: 2px;
 }
 
 .file-upload-wrapper input[type="file"] {
@@ -929,4 +937,22 @@ button i,
     .nao-imprimir {
         display: none;
     }
+}
+
+/* Texto só para leitores de tela */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* Títulos que recebem foco por código (troca de tela) não precisam de contorno. */
+[tabindex="-1"]:focus {
+    outline: none;
 }
