@@ -420,8 +420,42 @@ h2 {
     transform: rotate(-45deg);
 }
 
-#boxConferencia {
+#boxConferencia,
+#boxEnviados {
     margin-top: 24px;
+}
+
+/* Enviados nesta sessão */
+.lista-enviados {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.lista-enviados li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 10px 0;
+    border-top: 1px solid var(--linha);
+    font-size: 14px;
+    color: var(--tinta-2);
+}
+
+.lista-enviados .envio-hora,
+.lista-enviados .envio-codigo {
+    font-family: var(--fonte-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--tinta);
+}
+
+.lista-enviados .envio-categoria {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--tinta);
+    font-weight: 500;
 }
 
 #boxLaboratorio,
