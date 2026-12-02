@@ -32,7 +32,7 @@ function showStatus(message, type = 'loading') {
         icon = '<i class="ph ph-check-circle"></i>';
         statusDiv.classList.add('status-success');
     } else if (type === 'ai') {
-        icon = '<i class="ph ph-brain ph-spin"></i>';
+        icon = '<i class="ph ph-spinner-gap ph-spin"></i>';
         statusDiv.classList.add('ai-processing');
     } else {
         icon = '<i class="ph ph-spinner-gap ph-spin"></i>';
@@ -312,11 +312,11 @@ function rotuloBotao() {
     const btn = document.getElementById('sendBtn');
     const lab = document.getElementById('category').value === 'Laboratoriais';
     if (emConferencia) {
-        btn.innerHTML = '<i class="ph ph-check-circle"></i> Confirmar e enviar';
+        btn.textContent = 'Confirmar e enviar';
     } else if (lab) {
-        btn.innerHTML = '<i class="ph ph-magnifying-glass"></i> Ler PDF e conferir';
+        btn.textContent = 'Ler PDF e conferir';
     } else {
-        btn.innerHTML = '<i class="ph ph-paper-plane-tilt"></i> Enviar e Processar';
+        btn.textContent = 'Enviar laudo';
     }
 }
 
