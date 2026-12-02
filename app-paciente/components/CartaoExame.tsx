@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ehValorLaboratorial, Exame } from '../lib/exames';
-import { cor, fonte, fonteMonoForte, raio } from '../lib/tema';
+import { cor, corCategoria, fonte, fonteMonoForte, raio } from '../lib/tema';
 import Botao from './Botao';
 
 type Props = {
@@ -28,7 +28,10 @@ export default function CartaoExame({ exame, abrindo, lendo, onVerPdf, onVerImag
       <View style={styles.topo}>
         <View style={styles.titulos}>
           <Text style={styles.nome} numberOfLines={1}>{exame.nome}</Text>
-          <Text style={styles.meta}>{exame.categoria}, {exame.data}</Text>
+          <View style={styles.metaLinha}>
+            <View style={[styles.tampa, { backgroundColor: corCategoria[exame.categoria] ?? cor.bordaCampo }]} />
+            <Text style={styles.meta}>{exame.categoria}, {exame.data}</Text>
+          </View>
         </View>
         <Pressable
           onPress={onRemover}
@@ -82,7 +85,9 @@ const styles = StyleSheet.create({
   topo: { flexDirection: 'row', alignItems: 'flex-start', padding: 16, paddingBottom: 12 },
   titulos: { flex: 1, marginRight: 12 },
   nome: { fontFamily: fonte.forte, fontSize: 16, color: cor.tinta },
-  meta: { fontFamily: fonte.regular, fontSize: 13, color: cor.tinta3, marginTop: 2 },
+  metaLinha: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  tampa: { width: 10, height: 7, borderRadius: 2 },
+  meta: { fontFamily: fonte.regular, fontSize: 13, color: cor.tinta3 },
   remover: { padding: 4 },
   valores: { marginHorizontal: 16, borderTopWidth: 1, borderColor: cor.linha },
   valor: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8 },
