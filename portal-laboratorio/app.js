@@ -66,7 +66,8 @@ function trocarTela(mostrar) {
     telas.forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
-        el.style.display = id === mostrar ? 'block' : 'none';
+        el.style.display = '';
+        el.hidden = id !== mostrar;
     });
     if (mostrar === 'dashboardScreen') window.alternarPaineis();
 }
@@ -214,6 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 fileNameDisplay.textContent = 'Clique para anexar PDF';
             }
             window.cancelarConferencia();
+            atualizarEtapas();
         });
     }
     
@@ -317,6 +319,20 @@ function rotuloBotao() {
     }
 }
 
+// Números das etapas: feita, atual ou ainda não começou.
+function atualizarEtapas() {
+    const temPdf = (document.getElementById('fileInput')?.files?.length || 0) > 0;
+    const estados = {
+        1: temPdf ? 'feita' : 'atual',
+        2: emConferencia ? 'feita' : (temPdf ? 'atual' : 'pendente'),
+        3: emConferencia ? 'atual' : 'pendente',
+    };
+    document.querySelectorAll('[data-etapa]').forEach(el => {
+        el.classList.remove('feita', 'atual', 'pendente');
+        el.classList.add(estados[el.dataset.etapa]);
+    });
+}
+
 function adicionarLinhaConferencia(dado) {
     const tr = criar('tr');
     if (dado.suspeito) tr.classList.add('linha-suspeita');
@@ -376,6 +392,7 @@ function mostrarConferencia(dados, aviso) {
     document.getElementById('boxConferencia').style.display = 'block';
     emConferencia = true;
     rotuloBotao();
+    atualizarEtapas();
 }
 
 window.adicionarExameManual = function () {
@@ -389,6 +406,7 @@ window.cancelarConferencia = function () {
     document.getElementById('corpoConferencia').replaceChildren();
     emConferencia = false;
     rotuloBotao();
+    atualizarEtapas();
 };
 
 // Lê a tabela de conferência. Devolve { dados } ou { erro }.
