@@ -66,11 +66,8 @@ function trocarTela(mostrar) {
     telas.forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
-        el.classList.remove('fade-in', 'fade-out');
         el.style.display = id === mostrar ? 'block' : 'none';
     });
-    const alvo = document.getElementById(mostrar);
-    setTimeout(() => alvo.classList.add('fade-in'), 50);
     if (mostrar === 'dashboardScreen') window.alternarPaineis();
 }
 
