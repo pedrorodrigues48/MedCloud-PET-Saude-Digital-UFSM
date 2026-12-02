@@ -40,3 +40,22 @@ npx expo start
 
 Variáveis `EXPO_PUBLIC_*` são embutidas no aplicativo e, portanto, públicas.
 **Nunca** use a chave secreta (`sb_secret_...` / `service_role`) no app.
+
+## Gerar o APK (EAS Build)
+
+O APK é montado na nuvem do Expo, com a conta do Pedro. As variáveis públicas do build ficam em
+`eas.json` (o `.env` não vai para a nuvem).
+
+```bash
+cd app-paciente
+npx eas-cli@latest login
+npx eas-cli@latest init
+npx eas-cli@latest build -p android --profile preview
+```
+
+- `init` cria o projeto na conta e grava o `projectId` no `app.json` (faça commit dessa mudança).
+- No primeiro build, deixe o EAS **criar a chave de assinatura** e guardá-la. Não perca essa chave:
+  sem ela não dá para atualizar o app por cima.
+- Ao final, o EAS mostra um link e um QR para baixar o APK.
+
+> O APK 2.0.0 tem assinatura nova. Quem tem o app antigo precisa **desinstalar** antes de instalar.
