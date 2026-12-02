@@ -1,29 +1,31 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { cor, fonte } from '../lib/tema';
+import { cor, corCategoria, fonte } from '../lib/tema';
 
-/** Tubo de coleta desenhado com Views: tampa, vidro e o soro dentro. Mesmo logo do portal. */
-export function TuboLogo({ tamanho = 22, tampa = cor.verdeLuz, vidro = '#FFFFFF' }: { tamanho?: number; tampa?: string; vidro?: string }) {
+/** Laudo com três linhas nas cores das categorias (laboratório, imagem, patologia). Mesmo logo do portal. */
+export function LaudoLogo({ tamanho = 22, papel = '#FFFFFF' }: { tamanho?: number; papel?: string }) {
   const u = tamanho / 32;
+  const linha = (largura: number, fundo: string) => (
+    <View style={{ width: largura * u, height: 2.6 * u, borderRadius: 1.3 * u, backgroundColor: fundo, marginTop: 2.4 * u }} />
+  );
   return (
-    <View style={{ width: tamanho, height: tamanho, alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={{ width: 12 * u, height: 7 * u, borderRadius: 2 * u, backgroundColor: tampa, marginTop: 3 * u }} />
+    <View style={{ width: tamanho, height: tamanho, alignItems: 'center', justifyContent: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View
         style={{
-          width: 9 * u,
-          height: 18 * u,
+          width: 19 * u,
+          height: 26 * u,
           borderWidth: 2.2 * u,
-          borderTopWidth: 0,
-          borderColor: vidro,
-          borderBottomLeftRadius: 4.5 * u,
-          borderBottomRightRadius: 4.5 * u,
-          justifyContent: 'flex-end',
-          alignItems: 'center',
-          paddingBottom: 1.4 * u,
+          borderColor: papel,
+          borderRadius: 2.5 * u,
+          borderTopRightRadius: 7 * u,
+          paddingTop: 6 * u,
+          paddingLeft: 2.4 * u,
         }}
       >
-        <View style={{ width: 4.8 * u, height: 7.5 * u, borderBottomLeftRadius: 2.4 * u, borderBottomRightRadius: 2.4 * u, backgroundColor: tampa }} />
+        {linha(11, corCategoria.Laboratoriais)}
+        {linha(8, corCategoria.Imagem)}
+        {linha(10, corCategoria['Anatomopatológicos'])}
       </View>
     </View>
   );
@@ -33,7 +35,7 @@ export function TuboLogo({ tamanho = 22, tampa = cor.verdeLuz, vidro = '#FFFFFF'
 export default function Marca() {
   return (
     <View style={styles.linha} accessible accessibilityLabel="MedCloud">
-      <TuboLogo />
+      <LaudoLogo />
       <Text style={styles.nome}>
         Med<Text style={styles.destaque}>Cloud</Text>
       </Text>

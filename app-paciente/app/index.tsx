@@ -400,7 +400,7 @@ export default function TelaInicial() {
                     accessibilityRole="button"
                     accessibilityState={{ selected: ativo }}
                   >
-                    {corCategoria[cat] ? <View style={[styles.tampa, { backgroundColor: corCategoria[cat] }]} /> : null}
+                    {corCategoria[cat] ? <View style={[styles.marcador, { backgroundColor: corCategoria[cat] }]} /> : null}
                     <Text style={[styles.filtroTexto, ativo && styles.filtroTextoAtivo]}>{cat}</Text>
                   </Pressable>
                 );
@@ -497,7 +497,7 @@ const styles = StyleSheet.create({
   filtroAtivo: { backgroundColor: cor.verdeClaro, borderColor: cor.verde },
   filtroTexto: { fontFamily: fonte.medio, fontSize: 14, color: cor.tinta2 },
   filtroTextoAtivo: { fontFamily: fonte.forte, color: cor.verdeEscuro },
-  tampa: { width: 10, height: 7, borderRadius: 2 },
+  marcador: { width: 8, height: 8, borderRadius: 2 },
   carregando: { marginTop: 40 },
   vazio: { paddingHorizontal: 20, paddingTop: 32 },
   vazioTitulo: { fontFamily: fonte.forte, fontSize: 17, color: cor.tinta },
