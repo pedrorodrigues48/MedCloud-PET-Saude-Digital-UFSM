@@ -42,13 +42,14 @@ export async function buscarExamesDoServidor(codigo: string): Promise<Exame[]> {
   const { data, error } = await supabase.rpc('exames_do_paciente', { p_codigo: codigo });
   if (error) throw new Error('Não foi possível buscar seus exames agora.');
   return ((data ?? []) as LinhaExame[]).map((linha) => {
-    const quando = linha.created_at ? new Date(linha.created_at) : new Date();
+    // Sem data no banco: não inventa "hoje" (a data mudaria a cada atualização e o exame pularia na lista).
+    const quando = linha.created_at ? new Date(linha.created_at) : null;
     return {
       id: String(linha.id),
       nome: linha.nome_arquivo || 'Laudo_Medico.pdf',
       categoria: linha.categoria || 'Outros',
-      data: quando.toLocaleDateString('pt-BR'),
-      timestamp: quando.getTime(),
+      data: quando ? quando.toLocaleDateString('pt-BR') : 'Sem data',
+      timestamp: quando ? quando.getTime() : 0,
       dadosClinicos: Array.isArray(linha.dados_estruturados) ? linha.dados_estruturados : null,
       doCodigo: true,
       temLaudo: linha.tem_laudo,
