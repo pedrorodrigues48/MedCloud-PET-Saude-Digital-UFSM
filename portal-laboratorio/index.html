@@ -4,7 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MedCloud · Laboratório</title>
+    <title>Portal do laboratório | MedCloud</title>
+    <meta name="theme-color" content="#ffffff">
     <meta name="description" content="Portal do laboratório do MedCloud: envio de laudos em PDF para o prontuário do paciente. Projeto PET-Saúde Digital da UFSM.">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
 
@@ -19,7 +20,7 @@
 
     <!-- Tela de login -->
     <main id="loginScreen" class="tela-acesso">
-        <p class="marca">Med<b>Cloud</b> <span>Laboratório</span></p>
+        <p class="marca" translate="no">Med<b>Cloud</b> <span>Laboratório</span></p>
         <h1>Entrar</h1>
         <p class="subtitle">Acesso da equipe do laboratório.</p>
 
@@ -51,12 +52,12 @@
                 </a>
             </div>
         </section>
-        <p class="rodape">MedCloud · Projeto PET-Saúde Digital · UFSM</p>
+        <p class="rodape">MedCloud é um projeto do PET-Saúde Digital da UFSM.</p>
     </main>
 
     <!-- Tela para criar senha (link de convite ou de "esqueci minha senha") -->
     <main id="senhaScreen" class="tela-acesso" style="display: none;">
-        <p class="marca">Med<b>Cloud</b> <span>Laboratório</span></p>
+        <p class="marca" translate="no">Med<b>Cloud</b> <span>Laboratório</span></p>
         <h1>Crie sua senha</h1>
         <p class="subtitle">Use pelo menos 10 caracteres.</p>
 
@@ -75,7 +76,7 @@
     <!-- Painel de envio -->
     <div id="dashboardScreen">
         <header class="barra">
-            <p class="marca">Med<b>Cloud</b> <span>Laboratório</span></p>
+            <p class="marca" translate="no">Med<b>Cloud</b> <span>Laboratório</span></p>
             <div class="barra-usuario">
                 <span id="usuarioLogado" class="usuario-logado"></span>
                 <button id="btnSair" class="btn-sair">Sair</button>
@@ -92,7 +93,7 @@
 
                     <div class="form-group">
                         <label for="patientId">Código do paciente</label>
-                        <input type="text" id="patientId" class="campo-codigo" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                        <input type="text" id="patientId" class="campo-codigo" translate="no" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false">
                         <small class="dica-campo">Está no app do paciente, em texto e QR code. Leia o QR com o leitor ou digite. O ID antigo de 6 dígitos só vale até o fim da transição.</small>
                     </div>
 
@@ -197,7 +198,7 @@
                 </div>
             </section>
         </main>
-        <footer class="rodape">MedCloud · Projeto PET-Saúde Digital · UFSM</footer>
+        <footer class="rodape">MedCloud é um projeto do PET-Saúde Digital da UFSM.</footer>
     </div>
 
     <script src="app.js"></script>
