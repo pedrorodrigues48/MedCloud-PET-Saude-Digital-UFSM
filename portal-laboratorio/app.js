@@ -291,11 +291,13 @@ function lerCodigoPaciente(texto) {
     return { codigo };
 }
 
+// Sem referência: a faixa que vale é a impressa no laudo (depende de sexo, idade e método).
+// Uma faixa genérica aqui iria para o app como se fosse do laboratório.
 const CAMPOS_MANUAIS = [
-    { id: 'valHemo', nome: 'Hemoglobina', uni: 'g/dL', ref: '12 - 17' },
-    { id: 'valLeuco', nome: 'Leucócitos', uni: '/mm³', ref: '4000 - 11000' },
-    { id: 'valGlico', nome: 'Glicose', uni: 'mg/dL', ref: '70 - 99' },
-    { id: 'valPota', nome: 'Potássio', uni: 'mEq/L', ref: '3.5 - 5.1' },
+    { id: 'valHemo', nome: 'Hemoglobina', uni: 'g/dL' },
+    { id: 'valLeuco', nome: 'Leucócitos', uni: '/mm³' },
+    { id: 'valGlico', nome: 'Glicose', uni: 'mg/dL' },
+    { id: 'valPota', nome: 'Potássio', uni: 'mEq/L' },
 ];
 
 let emConferencia = false;
@@ -574,7 +576,7 @@ window.sendFile = async function () {
                 const valor = document.getElementById(campo.id).value.trim();
                 if (valor) {
                     digitados.add(campo.nome);
-                    linhas.push({ nome: campo.nome, valor, uni: campo.uni, ref: campo.ref, origem: 'digitado' });
+                    linhas.push({ nome: campo.nome, valor, uni: campo.uni, ref: '', origem: 'digitado' });
                 }
             });
             lidos.filter(d => !digitados.has(d.nome)).forEach(d => linhas.push(d));
