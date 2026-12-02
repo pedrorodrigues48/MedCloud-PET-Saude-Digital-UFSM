@@ -194,6 +194,8 @@ window.sair = async function () {
     document.getElementById('userLogin').value = '';
     document.getElementById('passLogin').value = '';
     window.cancelarConferencia();
+    enviadosNaSessao.length = 0; // a próxima pessoa no mesmo computador não vê o que foi enviado
+    desenharEnviados();
     avisoLogin('');
     trocarTela('loginScreen');
 };
@@ -532,6 +534,49 @@ async function salvarExame({ patientId, antigo, category, file, payloadJSON }) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Enviados nesta sessão
+//
+// Ajuda a equipe a conferir o que já mandou (e a não mandar o mesmo laudo duas vezes).
+// Fica só na memória da página: some ao sair ou recarregar. Do código do paciente,
+// mostra só os 4 últimos caracteres.
+// ---------------------------------------------------------------------------
+
+const enviadosNaSessao = [];
+
+function finalDoCodigo(codigo) {
+    return '…' + String(codigo).slice(-4);
+}
+
+function registrarEnvio({ patientId, category, quantidade }) {
+    enviadosNaSessao.unshift({
+        hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        category,
+        codigo: finalDoCodigo(patientId),
+        quantidade,
+    });
+    desenharEnviados();
+}
+
+function desenharEnviados() {
+    const box = document.getElementById('boxEnviados');
+    const lista = document.getElementById('listaEnviados');
+    if (!box || !lista) return;
+    lista.replaceChildren();
+    enviadosNaSessao.forEach(envio => {
+        const item = criar('li');
+        item.appendChild(criar('span', { class: 'envio-hora' }, envio.hora));
+        item.appendChild(criar('span', { class: 'envio-categoria' }, envio.category));
+        const paciente = item.appendChild(criar('span', {}, 'Paciente '));
+        paciente.appendChild(criar('span', { class: 'envio-codigo', 'aria-label': `código terminado em ${envio.codigo.slice(1)}` }, envio.codigo));
+        if (envio.quantidade !== null) {
+            item.appendChild(criar('span', {}, `${envio.quantidade} ${envio.quantidade === 1 ? 'valor' : 'valores'}`));
+        }
+        lista.appendChild(item);
+    });
+    box.hidden = enviadosNaSessao.length === 0;
+}
+
 function limparFormulario() {
     document.getElementById('fileInput').value = '';
     document.getElementById('fileNameDisplay').textContent = 'Clique para anexar PDF';
@@ -590,6 +635,7 @@ window.sendFile = async function () {
             if (erro) throw new Error(erro);
 
             await salvarExame({ patientId, antigo, category, file, payloadJSON: dados });
+            registrarEnvio({ patientId, category, quantidade: dados.length });
             showStatus(`Transmitido com sucesso (${dados.length} ${dados.length === 1 ? 'valor conferido' : 'valores conferidos'}).${avisoIdAntigo(antigo)}`, 'success');
             limparFormulario();
             return;
@@ -667,6 +713,7 @@ window.sendFile = async function () {
         }
 
         await salvarExame({ patientId, antigo, category, file, payloadJSON });
+        registrarEnvio({ patientId, category, quantidade: null });
         showStatus(`Transmitido com sucesso!${avisoIdAntigo(antigo)}`, 'success');
         limparFormulario();
 
