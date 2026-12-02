@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# Só leitura: nenhum passo do CI precisa escrever no repositório.
+permissions:
+  contents: read
+
 jobs:
   python:
     name: Testes, qualidade e segurança (Python)
@@ -39,8 +43,31 @@ jobs:
       - name: Testes do código do paciente (app)
         run: node --experimental-strip-types --test "tests/app/*.test.mjs"
 
+  app:
+    name: Tipos e lint do app do paciente
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-paciente
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app-paciente/package-lock.json
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+      - name: Tipos (TypeScript)
+        run: npx tsc --noEmit
+      - name: Lint (ESLint)
+        run: npm run lint
+
   segredos:
     name: Procurar segredos vazados
+    permissions:
+      contents: read
+      pull-requests: read # o gitleaks lê os commits do PR
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

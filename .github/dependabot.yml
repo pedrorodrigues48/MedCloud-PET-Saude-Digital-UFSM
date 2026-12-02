@@ -1,0 +1,16 @@
+# Avisa (com um PR) quando sai versão nova das Actions e das bibliotecas Python da API.
+# Uma vez por mês, para não encher a lista de PRs.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"
+  - package-ecosystem: pip
+    directory: /portal-laboratorio
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore"
