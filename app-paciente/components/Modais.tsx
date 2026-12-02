@@ -2,7 +2,7 @@ import React from 'react';
 import { Dimensions, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatarCodigo } from '../lib/codigoPaciente';
-import { cor, fonteMono, raio } from '../lib/tema';
+import { cor, fonte, fonteMono, fonteMonoForte, raio } from '../lib/tema';
 import Botao from './Botao';
 import QrCodigo from './QrCodigo';
 
@@ -93,12 +93,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginHorizontal: 20,
   },
-  titulo: { fontSize: 18, fontWeight: '600', color: cor.tinta, marginBottom: 4 },
-  subtitulo: { fontSize: 13, color: cor.tinta3 },
+  titulo: { fontFamily: fonte.forte, fontSize: 18, color: cor.tinta, marginBottom: 4 },
+  subtitulo: { fontFamily: fonte.regular, fontSize: 13, color: cor.tinta3 },
   codigo: {
-    fontFamily: fonteMono,
+    fontFamily: fonteMonoForte,
     fontSize: 14,
-    fontWeight: '600',
     color: cor.tinta,
     marginVertical: 16,
     textAlign: 'center',
@@ -119,7 +118,7 @@ const styles = StyleSheet.create({
   barra: { width: 32, backgroundColor: cor.verdeClaro, borderRadius: 3, marginVertical: 8 },
   barraAtual: { backgroundColor: cor.verde },
   valor: { fontFamily: fonteMono, fontSize: 14, color: cor.tinta2 },
-  valorAtual: { fontWeight: '600', color: cor.tinta },
-  data: { fontSize: 11, color: cor.tinta3 },
-  vazio: { fontSize: 14, color: cor.tinta2 },
+  valorAtual: { fontFamily: fonteMonoForte, color: cor.tinta },
+  data: { fontFamily: fonte.regular, fontSize: 11, color: cor.tinta3 },
+  vazio: { fontFamily: fonte.regular, fontSize: 14, color: cor.tinta2 },
 });

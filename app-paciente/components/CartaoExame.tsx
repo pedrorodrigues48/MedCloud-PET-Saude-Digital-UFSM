@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ehValorLaboratorial, Exame } from '../lib/exames';
-import { cor, fonteMono, raio } from '../lib/tema';
+import { cor, fonte, fonteMono, fonteMonoForte, raio } from '../lib/tema';
 import Botao from './Botao';
 
 type Props = {
@@ -81,16 +81,16 @@ const styles = StyleSheet.create({
   },
   topo: { flexDirection: 'row', alignItems: 'flex-start', padding: 16, paddingBottom: 12 },
   titulos: { flex: 1, marginRight: 12 },
-  nome: { fontSize: 16, fontWeight: '600', color: cor.tinta },
-  meta: { fontSize: 13, color: cor.tinta3, marginTop: 2 },
+  nome: { fontFamily: fonte.forte, fontSize: 16, color: cor.tinta },
+  meta: { fontFamily: fonte.regular, fontSize: 13, color: cor.tinta3, marginTop: 2 },
   remover: { padding: 4 },
   valores: { marginHorizontal: 16, borderTopWidth: 1, borderColor: cor.linha },
   valor: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8 },
   valorComLinha: { borderTopWidth: 1, borderColor: cor.linha },
   valorPressionado: { backgroundColor: cor.fundoSutil },
-  valorNome: { flex: 1, fontSize: 14, color: cor.tinta2 },
-  valorNumero: { fontFamily: fonteMono, fontSize: 15, fontWeight: '600', color: cor.tinta },
-  valorUnidade: { fontFamily: fonteMono, fontSize: 12, fontWeight: '400', color: cor.tinta3 },
+  valorNome: { flex: 1, fontFamily: fonte.regular, fontSize: 14, color: cor.tinta2 },
+  valorNumero: { fontFamily: fonteMonoForte, fontSize: 15, color: cor.tinta },
+  valorUnidade: { fontFamily: fonteMono, fontSize: 12, color: cor.tinta3 },
   acoes: {
     flexDirection: 'row',
     flexWrap: 'wrap',

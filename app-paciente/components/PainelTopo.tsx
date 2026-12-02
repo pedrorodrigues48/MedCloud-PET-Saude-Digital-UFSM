@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { formatarCodigo } from '../lib/codigoPaciente';
 import { IdentidadePaciente } from '../lib/paciente';
-import { cor, fonteMono, raio } from '../lib/tema';
+import { cor, fonte, fonteMonoForte, raio } from '../lib/tema';
 import Botao from './Botao';
 
 type Props = {
@@ -76,25 +76,24 @@ const styles = StyleSheet.create({
     borderRadius: raio,
     padding: 16,
   },
-  rotulo: { fontSize: 13, fontWeight: '600', color: cor.tinta2 },
+  rotulo: { fontFamily: fonte.forte, fontSize: 13, color: cor.tinta2 },
   codigoTexto: {
-    fontFamily: fonteMono,
+    fontFamily: fonteMonoForte,
     fontSize: 16,
-    fontWeight: '600',
     color: cor.tinta,
     letterSpacing: 0.5,
     marginTop: 6,
   },
-  aviso: { fontSize: 13, lineHeight: 18, color: cor.tinta3, marginTop: 8, marginBottom: 14 },
+  aviso: { fontFamily: fonte.regular, fontSize: 13, lineHeight: 18, color: cor.tinta3, marginTop: 8, marginBottom: 14 },
   linha: { flexDirection: 'row', gap: 10 },
   metade: { flex: 1 },
-  idAntigo: { fontSize: 12, color: cor.tinta3, marginTop: 10 },
+  idAntigo: { fontFamily: fonte.regular, fontSize: 12, color: cor.tinta3, marginTop: 10 },
   backup: {
     marginTop: 12,
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderColor: cor.linha,
   },
-  backupTitulo: { fontSize: 15, fontWeight: '600', color: cor.tinta },
-  backupTexto: { fontSize: 13, color: cor.tinta3, marginTop: 2, marginBottom: 10 },
+  backupTitulo: { fontFamily: fonte.forte, fontSize: 15, color: cor.tinta },
+  backupTexto: { fontFamily: fonte.regular, fontSize: 13, color: cor.tinta3, marginTop: 2, marginBottom: 10 },
 });
