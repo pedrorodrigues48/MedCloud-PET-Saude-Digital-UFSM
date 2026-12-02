@@ -18,4 +18,10 @@ export const cor = {
 };
 
 export const raio = 8;
-export const fonteMono = 'monospace';
+export const fonte = {
+  regular: 'IBMPlexSans_400Regular',
+  medio: 'IBMPlexSans_500Medium',
+  forte: 'IBMPlexSans_600SemiBold',
+};
+export const fonteMono = 'IBMPlexMono_400Regular';
+export const fonteMonoForte = 'IBMPlexMono_500Medium';
