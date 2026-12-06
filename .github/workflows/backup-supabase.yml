@@ -1,0 +1,69 @@
+name: Backup semanal do banco
+
+# Uma cópia do banco por semana, criptografada antes de sair do runner.
+# Sem os dois segredos abaixo o workflow não roda (passo a passo em docs/BACKUP-BANCO.md):
+#   SUPABASE_DB_URL  endereço do "Session pooler" do Supabase (porta 5432), com a senha do banco
+#   AGE_PUBLIC_KEY   chave pública do age (começa com "age1..."); a chave privada fica fora do GitHub
+
+on:
+  schedule:
+    - cron: "41 6 * * 0" # domingo, 03:41 em Brasília
+  workflow_dispatch: # permite rodar na mão pela aba Actions
+
+permissions: {}
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Conferir os segredos
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$AGE_PUBLIC_KEY" ]; then
+            echo "::error::Faltam os segredos SUPABASE_DB_URL e/ou AGE_PUBLIC_KEY. Veja docs/BACKUP-BANCO.md."
+            exit 1
+          fi
+          case "$AGE_PUBLIC_KEY" in age1*) ;; *) echo "::error::AGE_PUBLIC_KEY precisa começar com age1"; exit 1 ;; esac
+
+      - name: Instalar pg_dump 17 e age
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age
+
+      - name: Copiar e criptografar
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          arquivo="medcloud-$(date -u +%Y-%m-%d).sql.gz.age"
+          # Só os dados do app (public) e os usuários do laboratório (auth). O dump nunca toca o disco sem criptografia.
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+              --schema=public --schema=auth --schema=medcloud \
+              --no-owner --no-privileges --quote-all-identifiers \
+            | gzip -9 \
+            | age -r "$AGE_PUBLIC_KEY" > "$arquivo"
+          tamanho=$(stat -c %s "$arquivo")
+          if [ "$tamanho" -lt 1000 ]; then
+            echo "::error::Backup pequeno demais ($tamanho bytes): algo deu errado no pg_dump."
+            exit 1
+          fi
+          echo "ARQUIVO=$arquivo" >> "$GITHUB_ENV"
+          echo "Backup criptografado: $arquivo ($tamanho bytes)"
+
+      - name: Guardar o arquivo criptografado
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARQUIVO }}
+          path: ${{ env.ARQUIVO }}
+          retention-days: 35
+          compression-level: 0 # já está comprimido e criptografado
+          if-no-files-found: error
