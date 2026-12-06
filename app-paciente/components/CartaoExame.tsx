@@ -3,6 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ehValorLaboratorial, Exame } from '../lib/exames';
+import { situacaoDoValor, TEXTO_SITUACAO } from '../lib/referencia';
 import { cor, corCategoria, fonte, fonteMonoForte, raio } from '../lib/tema';
 import Botao from './Botao';
 
@@ -38,7 +39,7 @@ export default function CartaoExame({ exame, abrindo, lendo, onVerPdf, onVerImag
           hitSlop={10}
           style={({ pressed }) => [styles.remover, pressed && { opacity: 0.5 }]}
           accessibilityRole="button"
-          accessibilityLabel="Remover este exame do celular"
+          accessibilityLabel={`Remover ${exame.nome} do celular`}
         >
           <Feather name="trash-2" size={18} color={cor.tinta3} />
         </Pressable>
@@ -46,29 +47,64 @@ export default function CartaoExame({ exame, abrindo, lendo, onVerPdf, onVerImag
 
       {valores.length > 0 && (
         <View style={styles.valores}>
-          {valores.map((v, i) => (
-            <Pressable
-              key={`${v.nome}-${i}`}
-              onPress={() => onVerHistorico(String(v.nome))}
-              style={({ pressed }) => [styles.valor, i > 0 && styles.valorComLinha, pressed && styles.valorPressionado]}
-              accessibilityRole="button"
-              accessibilityLabel={`${v.nome}: ${v.valor} ${v.uni ?? ''}. Ver histórico`}
-            >
-              <Text style={styles.valorNome} numberOfLines={1}>{v.nome}</Text>
-              <Text style={styles.valorNumero}>
-                {v.valor}
-                {v.uni ? <Text style={styles.valorUnidade}> {v.uni}</Text> : null}
-              </Text>
-              <Feather name="chevron-right" size={16} color={cor.tinta3} />
-            </Pressable>
-          ))}
+          {valores.map((v, i) => {
+            const situacao = situacaoDoValor(v.valor, v.ref);
+            const fora = situacao === 'abaixo' || situacao === 'acima';
+            const referencia = v.ref ? `Referência do laudo: ${v.ref}${v.uni ? ` ${v.uni}` : ''}` : '';
+            const rotulo = [
+              `${v.nome}: ${v.valor} ${v.uni ?? ''}`.trim(),
+              referencia,
+              fora && situacao ? TEXTO_SITUACAO[situacao] : '',
+              'Ver histórico',
+            ]
+              .filter(Boolean)
+              .join('. ');
+            return (
+              <Pressable
+                key={`${v.nome}-${i}`}
+                onPress={() => onVerHistorico(String(v.nome))}
+                style={({ pressed }) => [styles.valor, i > 0 && styles.valorComLinha, pressed && styles.valorPressionado]}
+                accessibilityRole="button"
+                accessibilityLabel={rotulo}
+              >
+                <View style={styles.valorLinha}>
+                  <Text style={styles.valorNome} numberOfLines={1}>{v.nome}</Text>
+                  <Text style={styles.valorNumero}>
+                    {v.valor}
+                    {v.uni ? <Text style={styles.valorUnidade}> {v.uni}</Text> : null}
+                  </Text>
+                  <Feather name="chevron-right" size={16} color={cor.tinta3} />
+                </View>
+                {referencia || fora ? (
+                  <View style={styles.valorDetalhe}>
+                    {referencia ? <Text style={styles.valorReferencia}>{referencia}</Text> : null}
+                    {/* Texto, não só cor: quem não distingue cores também entende. */}
+                    {fora && situacao ? <Text style={styles.valorFora}>{TEXTO_SITUACAO[situacao]}</Text> : null}
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+          <Text style={styles.aviso}>
+            Resumo dos valores. O documento oficial é o PDF; converse com seu médico sobre o resultado.
+          </Text>
         </View>
       )}
 
       <View style={styles.acoes}>
-        <Botao titulo="Ver PDF" tipo="link" onPress={onVerPdf} carregando={abrindo} />
-        {temPacs && <Botao titulo="Ver imagens" tipo="link" onPress={onVerImagens} />}
-        {podeLer && <Botao titulo="Ler valores do PDF" tipo="link" onPress={onLerPdf} carregando={lendo} />}
+        <Botao titulo="Ver PDF" tipo="link" onPress={onVerPdf} carregando={abrindo} rotuloAcessivel={`Ver PDF de ${exame.nome}`} />
+        {temPacs && (
+          <Botao titulo="Ver imagens" tipo="link" onPress={onVerImagens} rotuloAcessivel={`Ver imagens de ${exame.nome}`} />
+        )}
+        {podeLer && (
+          <Botao
+            titulo="Ler valores do PDF"
+            tipo="link"
+            onPress={onLerPdf}
+            carregando={lendo}
+            rotuloAcessivel={`Ler valores do PDF de ${exame.nome}`}
+          />
+        )}
       </View>
     </View>
   );
@@ -88,9 +124,15 @@ const styles = StyleSheet.create({
   metaLinha: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   marcador: { width: 8, height: 8, borderRadius: 2 },
   meta: { fontFamily: fonte.regular, fontSize: 13, color: cor.tinta3 },
-  remover: { padding: 4 },
+  // Área de toque de 44 pt (o ícone continua do mesmo tamanho).
+  remover: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: -12, marginRight: -12 },
   valores: { marginHorizontal: 16, borderTopWidth: 1, borderColor: cor.linha },
-  valor: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8 },
+  valor: { minHeight: 44, justifyContent: 'center', paddingVertical: 6 },
+  valorLinha: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  valorDetalhe: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, marginTop: 2, paddingRight: 24 },
+  valorReferencia: { fontFamily: fonte.regular, fontSize: 12, color: cor.tinta3 },
+  valorFora: { fontFamily: fonte.medio, fontSize: 12, color: cor.alertaTinta },
+  aviso: { fontFamily: fonte.regular, fontSize: 12, lineHeight: 17, color: cor.tinta3, paddingVertical: 10 },
   valorComLinha: { borderTopWidth: 1, borderColor: cor.linha },
   valorPressionado: { backgroundColor: cor.fundoSutil },
   valorNome: { flex: 1, fontFamily: fonte.regular, fontSize: 14, color: cor.tinta2 },

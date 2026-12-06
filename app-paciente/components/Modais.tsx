@@ -9,12 +9,15 @@ type Ponto = { data: string; valor: number };
 type ModalGraficoProps = {
   visivel: boolean;
   marcador: string;
+  unidade?: string;
+  /** true quando algum exame antigo usava outra unidade e ficou fora do gráfico. */
+  omitiuValores?: boolean;
   pontos: Ponto[];
   onFechar: () => void;
 };
 
 /** Histórico de um valor (ex.: glicose) ao longo dos exames. */
-export function ModalGrafico({ visivel, marcador, pontos, onFechar }: ModalGraficoProps) {
+export function ModalGrafico({ visivel, marcador, unidade, omitiuValores, pontos, onFechar }: ModalGraficoProps) {
   const maximo = pontos.length > 0 ? Math.max(...pontos.map((p) => p.valor), 1) : 1;
   const ultimo = pontos.length - 1;
 
@@ -25,7 +28,7 @@ export function ModalGrafico({ visivel, marcador, pontos, onFechar }: ModalGrafi
           <View style={styles.cabecalho}>
             <View style={{ flex: 1 }}>
               <Text style={styles.titulo}>{marcador}</Text>
-              <Text style={styles.subtitulo}>Histórico nos seus exames</Text>
+              <Text style={styles.subtitulo}>Histórico nos seus exames{unidade ? ` (${unidade})` : ''}</Text>
             </View>
             <Botao titulo="Fechar" tipo="contorno" onPress={onFechar} />
           </View>
@@ -34,7 +37,12 @@ export function ModalGrafico({ visivel, marcador, pontos, onFechar }: ModalGrafi
             <View style={styles.grafico}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.colunas}>
                 {pontos.map((p, i) => (
-                  <View key={i} style={styles.coluna}>
+                  <View
+                    key={i}
+                    style={styles.coluna}
+                    accessible
+                    accessibilityLabel={`${p.data}: ${p.valor}${unidade ? ` ${unidade}` : ''}`}
+                  >
                     <Text style={[styles.valor, i === ultimo && styles.valorAtual]}>{p.valor}</Text>
                     <View
                       style={[
@@ -51,6 +59,9 @@ export function ModalGrafico({ visivel, marcador, pontos, onFechar }: ModalGrafi
           ) : (
             <Text style={styles.vazio}>Ainda não há valores suficientes para mostrar o histórico.</Text>
           )}
+          {omitiuValores ? (
+            <Text style={styles.nota}>Exames com outra unidade de medida ficaram fora do gráfico. Veja no PDF.</Text>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -79,4 +90,5 @@ const styles = StyleSheet.create({
   valorAtual: { fontFamily: fonteMonoForte, color: cor.tinta },
   data: { fontFamily: fonte.regular, fontSize: 11, color: cor.tinta3 },
   vazio: { fontFamily: fonte.regular, fontSize: 14, color: cor.tinta2 },
+  nota: { fontFamily: fonte.regular, fontSize: 12, color: cor.tinta3, marginTop: 12 },
 });

@@ -25,6 +25,7 @@ import CartaoExame from '../components/CartaoExame';
 import FolhaCodigo from '../components/FolhaCodigo';
 import Marca from '../components/Marca';
 import { ModalGrafico } from '../components/Modais';
+import { numeroDoValor } from '../lib/referencia';
 import { formatarCodigo } from '../lib/codigoPaciente';
 import {
   buscarExamesDoServidor,
@@ -351,14 +352,20 @@ export default function TelaInicial() {
   const examesOrdenados = [...exames].sort((a, b) => b.timestamp - a.timestamp);
   const examesFiltrados = examesOrdenados.filter((ex) => abaAtiva === 'Todos' || ex.categoria === abaAtiva);
 
-  const dadosDoGrafico = examesOrdenados
+  // Só junta valores na mesma unidade do exame mais recente: misturar mg/dL com mmol/L engana.
+  const leiturasDoGrafico = examesOrdenados
     .map((ex) => {
       const marcador = ex.dadosClinicos?.find((m) => ehValorLaboratorial(m) && m.nome === marcadorSelecionado);
-      const valor = marcador ? parseFloat(String(marcador.valor)) : NaN;
-      return Number.isFinite(valor) ? { data: ex.data, valor } : null;
+      const valor = marcador ? numeroDoValor(marcador.valor) : null;
+      return valor === null ? null : { data: ex.data, valor, uni: marcador?.uni ?? '' };
     })
-    .filter((item): item is { data: string; valor: number } => item !== null)
+    .filter((item): item is { data: string; valor: number; uni: string } => item !== null);
+  const unidadeDoGrafico = leiturasDoGrafico[0]?.uni ?? '';
+  const dadosDoGrafico = leiturasDoGrafico
+    .filter((item) => item.uni === unidadeDoGrafico)
+    .map(({ data, valor }) => ({ data, valor }))
     .reverse();
+  const graficoOmitiuValores = dadosDoGrafico.length < leiturasDoGrafico.length;
 
   const atualizarManual = () => {
     if (!identidade) return;
@@ -466,6 +473,8 @@ export default function TelaInicial() {
       <ModalGrafico
         visivel={graficoAberto}
         marcador={marcadorSelecionado}
+        unidade={unidadeDoGrafico}
+        omitiuValores={graficoOmitiuValores}
         pontos={dadosDoGrafico}
         onFechar={() => setGraficoAberto(false)}
       />

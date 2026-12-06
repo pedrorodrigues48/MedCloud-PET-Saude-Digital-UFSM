@@ -9,6 +9,10 @@ if (window.location.protocol.startsWith('http') && window.location.hostname !== 
 const supabaseKey = 'sb_publishable__ArqbbdwN_zbCqkrRDcPXA_ZEKrmwYV';
 let supabaseClient = null;
 
+// Lido antes de criar o cliente: o SDK pode limpar o endereço ao processar o link do e-mail.
+const VEIO_DE_LINK = /type=(invite|recovery)/.test(window.location.hash);
+const LINK_COM_ERRO = /error_description=/.test(window.location.hash);
+
 try {
     if (window.supabase && window.supabase.createClient) {
         supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
@@ -26,19 +30,21 @@ function showStatus(message, type = 'loading') {
     
     let icon = '';
     if (type === 'error') {
-        icon = '<i class="ph ph-warning-circle"></i>';
+        icon = '<i class="ph ph-warning-circle" aria-hidden="true"></i>';
         statusDiv.classList.add('status-error');
     } else if (type === 'success') {
-        icon = '<i class="ph ph-check-circle"></i>';
+        icon = '<i class="ph ph-check-circle" aria-hidden="true"></i>';
         statusDiv.classList.add('status-success');
     } else if (type === 'ai') {
-        icon = '<i class="ph ph-spinner-gap ph-spin"></i>';
+        icon = '<i class="ph ph-spinner-gap ph-spin" aria-hidden="true"></i>';
         statusDiv.classList.add('ai-processing');
     } else {
-        icon = '<i class="ph ph-spinner-gap ph-spin"></i>';
+        icon = '<i class="ph ph-spinner-gap ph-spin" aria-hidden="true"></i>';
         statusDiv.classList.add('status-loading');
     }
 
+    // Erro interrompe o leitor de tela (alert); o resto é anunciado sem interromper (status).
+    statusDiv.setAttribute('role', type === 'error' ? 'alert' : 'status');
     statusDiv.innerHTML = icon + ' ';
     const texto = document.createElement('span');
     texto.textContent = message; // textContent: mensagem nunca é interpretada como HTML
@@ -70,6 +76,8 @@ function trocarTela(mostrar) {
         el.hidden = id !== mostrar;
     });
     if (mostrar === 'dashboardScreen') window.alternarPaineis();
+    // O elemento com foco sumiu junto com a tela anterior: leva o foco ao título da nova tela.
+    document.querySelector(`#${mostrar} h1`)?.focus();
 }
 
 function avisoLogin(texto, tipo = 'error') {
@@ -120,10 +128,21 @@ window.esqueciSenha = async function () {
         avisoLogin('Digite seu e-mail no campo acima e clique de novo em "Esqueci minha senha".');
         return;
     }
-    if (!supabaseClient) return;
-    // A resposta é sempre a mesma, para não revelar quais e-mails têm conta.
-    await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/' });
-    avisoLogin('Se esse e-mail tiver acesso, chega um link para criar uma nova senha.', 'ok');
+    if (!supabaseClient) {
+        avisoLogin('Sem conexão com o servidor. Verifique a internet.');
+        return;
+    }
+    const btn = document.getElementById('btnEsqueci');
+    btn.disabled = true; // evita mandar vários e-mails com cliques repetidos
+    try {
+        // A resposta é sempre a mesma, para não revelar quais e-mails têm conta.
+        await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/' });
+        avisoLogin('Se esse e-mail tiver acesso, chega um link para criar uma nova senha.', 'ok');
+    } catch {
+        avisoLogin('Sem conexão com o servidor. Verifique a internet e tente de novo.');
+    } finally {
+        btn.disabled = false;
+    }
 };
 
 window.salvarNovaSenha = async function () {
@@ -140,25 +159,43 @@ window.salvarNovaSenha = async function () {
         aviso.textContent = 'As duas senhas não são iguais.';
         return;
     }
-    const { error } = await supabaseClient.auth.updateUser({ password: senha });
-    if (error) {
-        aviso.textContent = 'Não foi possível salvar a senha. Peça um novo link.';
+    if (!supabaseClient) {
+        aviso.textContent = 'Sem conexão com o servidor. Verifique a internet.';
         return;
     }
-    document.getElementById('novaSenha').value = '';
-    document.getElementById('novaSenhaConfirma').value = '';
-    aviso.style.display = 'none';
-    history.replaceState(null, '', window.location.pathname); // limpa o token da barra de endereço
-    const { data } = await supabaseClient.auth.getSession();
-    mostrarUsuario(data.session);
-    trocarTela('dashboardScreen');
+    const btn = document.getElementById('btnSalvarSenha');
+    btn.disabled = true;
+    try {
+        const { error } = await supabaseClient.auth.updateUser({ password: senha });
+        if (error) {
+            aviso.textContent = 'Não foi possível salvar a senha. Peça um novo link.';
+            return;
+        }
+        document.getElementById('novaSenha').value = '';
+        document.getElementById('novaSenhaConfirma').value = '';
+        aviso.style.display = 'none';
+        history.replaceState(null, '', window.location.pathname); // limpa o token da barra de endereço
+        const { data } = await supabaseClient.auth.getSession();
+        mostrarUsuario(data.session);
+        trocarTela('dashboardScreen');
+    } catch {
+        aviso.textContent = 'Sem conexão com o servidor. Verifique a internet e tente de novo.';
+    } finally {
+        btn.disabled = false;
+    }
 };
 
 window.sair = async function () {
-    if (supabaseClient) await supabaseClient.auth.signOut();
+    try {
+        if (supabaseClient) await supabaseClient.auth.signOut();
+    } catch {
+        // Sem internet: a sessão local é apagada mesmo assim pelo SDK; a tela volta ao login.
+    }
     document.getElementById('userLogin').value = '';
     document.getElementById('passLogin').value = '';
     window.cancelarConferencia();
+    enviadosNaSessao.length = 0; // a próxima pessoa no mesmo computador não vê o que foi enviado
+    desenharEnviados();
     avisoLogin('');
     trocarTela('loginScreen');
 };
@@ -166,7 +203,6 @@ window.sair = async function () {
 // Ao abrir a página: link de convite/recuperação de senha, ou sessão já salva.
 async function iniciarSessao() {
     if (!supabaseClient) return;
-    const veioDeLink = /type=(invite|recovery)/.test(window.location.hash);
 
     supabaseClient.auth.onAuthStateChange((evento, sessao) => {
         if (evento === 'PASSWORD_RECOVERY') trocarTela('senhaScreen');
@@ -174,13 +210,19 @@ async function iniciarSessao() {
         mostrarUsuario(sessao);
     });
 
-    const { data } = await supabaseClient.auth.getSession();
-    if (data.session && veioDeLink) {
+    let data = { session: null };
+    try {
+        ({ data } = await supabaseClient.auth.getSession());
+    } catch {
+        avisoLogin('Sem conexão com o servidor. Verifique a internet.');
+        return;
+    }
+    if (data.session && VEIO_DE_LINK) {
         trocarTela('senhaScreen');
     } else if (data.session) {
         mostrarUsuario(data.session);
         trocarTela('dashboardScreen');
-    } else if (/error_description=/.test(window.location.hash)) {
+    } else if (LINK_COM_ERRO) {
         avisoLogin('O link expirou ou já foi usado. Peça um novo em "Esqueci minha senha".');
     }
 }
@@ -220,10 +262,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     // Botões (sem onclick no HTML, para a política de segurança bloquear scripts injetados)
-    document.getElementById('btnLogin').addEventListener('click', () => window.fazerLogin());
+    document.getElementById('formLogin').addEventListener('submit', (e) => {
+        e.preventDefault();
+        window.fazerLogin();
+    });
     document.getElementById('btnSair').addEventListener('click', () => window.sair());
     document.getElementById('btnEsqueci').addEventListener('click', () => window.esqueciSenha());
-    document.getElementById('btnSalvarSenha').addEventListener('click', () => window.salvarNovaSenha());
+    document.getElementById('formSenha').addEventListener('submit', (e) => {
+        e.preventDefault();
+        window.salvarNovaSenha();
+    });
     iniciarSessao();
     document.getElementById('category').addEventListener('change', () => window.alternarPaineis());
     document.getElementById('sendBtn').addEventListener('click', () => window.sendFile());
@@ -240,11 +288,6 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('statusMessage').scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
     });
-
-    // Suporte a "Enter" no login
-    document.getElementById('passLogin')?.addEventListener('keypress', function (e) {
-        if (e.key === 'Enter') window.fazerLogin();
-    });
 });
 
 // ---------------------------------------------------------------------------
@@ -254,7 +297,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // o laboratório vê cada valor ao lado da linha original do PDF e confirma.
 // ---------------------------------------------------------------------------
 
-const TAMANHO_MAXIMO_PDF = 10 * 1024 * 1024; // mesmo limite da API
+const TAMANHO_MAXIMO_PDF = 4 * 1024 * 1024; // mesmo limite da API (a Vercel corta acima de 4,5 MB)
 
 // ---------------------------------------------------------------------------
 // Código do paciente
@@ -291,11 +334,13 @@ function lerCodigoPaciente(texto) {
     return { codigo };
 }
 
+// Sem referência: a faixa que vale é a impressa no laudo (depende de sexo, idade e método).
+// Uma faixa genérica aqui iria para o app como se fosse do laboratório.
 const CAMPOS_MANUAIS = [
-    { id: 'valHemo', nome: 'Hemoglobina', uni: 'g/dL', ref: '12 - 17' },
-    { id: 'valLeuco', nome: 'Leucócitos', uni: '/mm³', ref: '4000 - 11000' },
-    { id: 'valGlico', nome: 'Glicose', uni: 'mg/dL', ref: '70 - 99' },
-    { id: 'valPota', nome: 'Potássio', uni: 'mEq/L', ref: '3.5 - 5.1' },
+    { id: 'valHemo', nome: 'Hemoglobina', uni: 'g/dL' },
+    { id: 'valLeuco', nome: 'Leucócitos', uni: '/mm³' },
+    { id: 'valGlico', nome: 'Glicose', uni: 'mg/dL' },
+    { id: 'valPota', nome: 'Potássio', uni: 'mEq/L' },
 ];
 
 let emConferencia = false;
@@ -327,9 +372,15 @@ function atualizarEtapas() {
         2: emConferencia ? 'feita' : (temPdf ? 'atual' : 'pendente'),
         3: emConferencia ? 'atual' : 'pendente',
     };
+    const descricao = { feita: 'concluída', atual: 'etapa atual', pendente: 'pendente' };
     document.querySelectorAll('[data-etapa]').forEach(el => {
+        const estado = estados[el.dataset.etapa];
         el.classList.remove('feita', 'atual', 'pendente');
-        el.classList.add(estados[el.dataset.etapa]);
+        el.classList.add(estado);
+        // O estado é só visual (cor e ícone); o leitor de tela recebe em texto.
+        let texto = el.querySelector('.sr-only');
+        if (!texto) texto = el.appendChild(criar('span', { class: 'sr-only' }));
+        texto.textContent = ` (${descricao[estado]})`;
     });
 }
 
@@ -337,14 +388,15 @@ function adicionarLinhaConferencia(dado) {
     const tr = criar('tr');
     if (dado.suspeito) tr.classList.add('linha-suspeita');
 
-    const incluir = criar('input', { type: 'checkbox', 'aria-label': 'Incluir este exame' });
+    const rotulo = dado.nome || 'exame novo';
+    const incluir = criar('input', { type: 'checkbox', 'aria-label': `Enviar ${rotulo}` });
     incluir.checked = true;
     incluir.className = 'conf-incluir';
     tr.appendChild(criar('td')).appendChild(incluir);
 
     const tdNome = tr.appendChild(criar('td'));
     if (dado.novo) {
-        tdNome.appendChild(criar('input', { type: 'text', class: 'conf-nome', placeholder: 'Nome do exame', maxlength: '60' }));
+        tdNome.appendChild(criar('input', { type: 'text', class: 'conf-nome', placeholder: 'Nome do exame', 'aria-label': 'Nome do exame', maxlength: '60' }));
     } else {
         const nome = criar('span', { class: 'conf-nome' }, dado.nome);
         nome.dataset.nome = dado.nome;
@@ -352,13 +404,13 @@ function adicionarLinhaConferencia(dado) {
     }
 
     const tdValor = tr.appendChild(criar('td'));
-    const valor = criar('input', { type: 'number', step: 'any', class: 'conf-valor', 'aria-label': 'Valor' });
+    const valor = criar('input', { type: 'number', step: 'any', class: 'conf-valor', 'aria-label': `Valor de ${rotulo}` });
     valor.value = dado.valor ?? '';
     tdValor.appendChild(valor);
 
     const tdUni = tr.appendChild(criar('td'));
     if (dado.novo) {
-        tdUni.appendChild(criar('input', { type: 'text', class: 'conf-uni', placeholder: 'Unidade', maxlength: '15' }));
+        tdUni.appendChild(criar('input', { type: 'text', class: 'conf-uni', placeholder: 'Unidade', 'aria-label': 'Unidade', maxlength: '15' }));
     } else {
         const uni = criar('span', { class: 'conf-uni' }, dado.uni || '');
         tdUni.appendChild(uni);
@@ -373,7 +425,8 @@ function adicionarLinhaConferencia(dado) {
     } else {
         tdOrigem.appendChild(criar('code', {}, dado.linha || ''));
         if (dado.suspeito) {
-            tdOrigem.appendChild(criar('span', { class: 'selo selo-alerta' }, 'Valor fora do esperado. Confira no laudo.'));
+            const motivo = dado.alerta || 'Valor fora do esperado. Confira no laudo.';
+            tdOrigem.appendChild(criar('span', { class: 'selo selo-alerta' }, motivo));
         }
     }
 
@@ -393,6 +446,8 @@ function mostrarConferencia(dados, aviso) {
     emConferencia = true;
     rotuloBotao();
     atualizarEtapas();
+    // Quem usa leitor de tela precisa saber que a etapa 3 apareceu.
+    document.getElementById('tituloConferencia')?.focus({ preventScroll: true });
 }
 
 window.adicionarExameManual = function () {
@@ -443,6 +498,11 @@ async function lerPdfNoServidor(file) {
     return resposta.json();
 }
 
+function nomePadronizado(category) {
+    const hoje = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+    return `Laudo ${category} ${hoje}.pdf`;
+}
+
 async function salvarExame({ patientId, antigo, category, file, payloadJSON }) {
     showStatus('Salvando o laudo…', 'loading');
 
@@ -465,7 +525,8 @@ async function salvarExame({ patientId, antigo, category, file, payloadJSON }) {
             paciente_id: patientId,
             url_laudo: urlLaudo,
             categoria: category,
-            nome_arquivo: file.name,
+            // Nunca o nome original do arquivo: costuma trazer nome ou CPF do paciente.
+            nome_arquivo: nomePadronizado(category),
             dados_estruturados: payloadJSON
         }]);
     if (dbError) {
@@ -474,6 +535,49 @@ async function salvarExame({ patientId, antigo, category, file, payloadJSON }) {
         }
         throw new Error('Erro ao salvar o exame: ' + (dbError.message || 'tente de novo.'));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Enviados nesta sessão
+//
+// Ajuda a equipe a conferir o que já mandou (e a não mandar o mesmo laudo duas vezes).
+// Fica só na memória da página: some ao sair ou recarregar. Do código do paciente,
+// mostra só os 4 últimos caracteres.
+// ---------------------------------------------------------------------------
+
+const enviadosNaSessao = [];
+
+function finalDoCodigo(codigo) {
+    return '…' + String(codigo).slice(-4);
+}
+
+function registrarEnvio({ patientId, category, quantidade }) {
+    enviadosNaSessao.unshift({
+        hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+        category,
+        codigo: finalDoCodigo(patientId),
+        quantidade,
+    });
+    desenharEnviados();
+}
+
+function desenharEnviados() {
+    const box = document.getElementById('boxEnviados');
+    const lista = document.getElementById('listaEnviados');
+    if (!box || !lista) return;
+    lista.replaceChildren();
+    enviadosNaSessao.forEach(envio => {
+        const item = criar('li');
+        item.appendChild(criar('span', { class: 'envio-hora' }, envio.hora));
+        item.appendChild(criar('span', { class: 'envio-categoria' }, envio.category));
+        const paciente = item.appendChild(criar('span', {}, 'Paciente '));
+        paciente.appendChild(criar('span', { class: 'envio-codigo', 'aria-label': `código terminado em ${envio.codigo.slice(1)}` }, envio.codigo));
+        if (envio.quantidade !== null) {
+            item.appendChild(criar('span', {}, `${envio.quantidade} ${envio.quantidade === 1 ? 'valor' : 'valores'}`));
+        }
+        lista.appendChild(item);
+    });
+    box.hidden = enviadosNaSessao.length === 0;
 }
 
 function limparFormulario() {
@@ -486,7 +590,10 @@ function limparFormulario() {
 }
 
 // Fluxo principal de envio
+let enviando = false; // impede dois envios do mesmo laudo com clique duplo
+
 window.sendFile = async function () {
+    if (enviando) return;
     const btn = document.getElementById('sendBtn');
     const lido = lerCodigoPaciente(document.getElementById('patientId').value);
     let patientId = lido.codigo || '';
@@ -500,7 +607,7 @@ window.sendFile = async function () {
         return;
     }
     if (file.size > TAMANHO_MAXIMO_PDF) {
-        showStatus('O PDF passa do limite de 10 MB.', 'error');
+        showStatus('O PDF passa do limite de 4 MB.', 'error');
         return;
     }
     if (lido.erro) {
@@ -515,17 +622,15 @@ window.sendFile = async function () {
         showStatus('Conexão com o banco de dados offline. Verifique a internet.', 'error');
         return;
     }
-    const { data: sessaoAtual } = await supabaseClient.auth.getSession();
-    if (!sessaoAtual.session) {
-        showStatus('Sua sessão expirou. Saia e entre de novo.', 'error');
-        return;
-    }
-
+    enviando = true;
     btn.disabled = true;
     btn.innerHTML = '<i class="ph ph-spinner-gap ph-spin"></i> Processando…';
     clearStatus();
 
     try {
+        const { data: sessaoAtual } = await supabaseClient.auth.getSession();
+        if (!sessaoAtual.session) throw new Error('Sua sessão expirou. Saia e entre de novo.');
+
         // ----- Exames laboratoriais: passo 2, o laboratório já conferiu -----
         if (category === 'Laboratoriais' && emConferencia) {
             if (!patientId) throw new Error('Digite o código do paciente.');
@@ -533,9 +638,9 @@ window.sendFile = async function () {
             if (erro) throw new Error(erro);
 
             await salvarExame({ patientId, antigo, category, file, payloadJSON: dados });
+            registrarEnvio({ patientId, category, quantidade: dados.length });
             showStatus(`Transmitido com sucesso (${dados.length} ${dados.length === 1 ? 'valor conferido' : 'valores conferidos'}).${avisoIdAntigo(antigo)}`, 'success');
             limparFormulario();
-            setTimeout(() => clearStatus(), 5000);
             return;
         }
 
@@ -574,7 +679,7 @@ window.sendFile = async function () {
                 const valor = document.getElementById(campo.id).value.trim();
                 if (valor) {
                     digitados.add(campo.nome);
-                    linhas.push({ nome: campo.nome, valor, uni: campo.uni, ref: campo.ref, origem: 'digitado' });
+                    linhas.push({ nome: campo.nome, valor, uni: campo.uni, ref: '', origem: 'digitado' });
                 }
             });
             lidos.filter(d => !digitados.has(d.nome)).forEach(d => linhas.push(d));
@@ -611,13 +716,16 @@ window.sendFile = async function () {
         }
 
         await salvarExame({ patientId, antigo, category, file, payloadJSON });
+        registrarEnvio({ patientId, category, quantidade: null });
         showStatus(`Transmitido com sucesso!${avisoIdAntigo(antigo)}`, 'success');
         limparFormulario();
-        setTimeout(() => clearStatus(), 5000);
 
     } catch (error) {
-        showStatus(error.message, 'error');
+        // Falha de rede do navegador vem em inglês ("Failed to fetch"): troca por uma frase clara.
+        const semRede = /failed to fetch|networkerror|load failed/i.test(error.message || '');
+        showStatus(semRede ? 'Sem conexão com o servidor. Verifique a internet e tente de novo.' : error.message, 'error');
     } finally {
+        enviando = false;
         btn.disabled = false;
         rotuloBotao();
     }
