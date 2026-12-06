@@ -45,7 +45,7 @@ Notifications.setNotificationHandler({
     shouldShowBanner: true,
     shouldShowList: true,
     shouldPlaySound: true,
-    shouldSetBadge: true,
+    shouldSetBadge: false, // o app nunca zerava o número no ícone
   }),
 });
 
@@ -144,8 +144,9 @@ export default function TelaInicial() {
         try {
           await Notifications.scheduleNotificationAsync({
             content: {
-              title: 'Novo exame disponível',
-              body: novos.length === 1 ? `Resultado de ${novos[0].categoria} foi publicado.` : `${novos.length} novos resultados.`,
+              // Texto genérico: a notificação aparece na tela bloqueada e não deve revelar o tipo de exame.
+              title: 'MedCloud',
+              body: novos.length === 1 ? 'Você tem um novo resultado.' : `Você tem ${novos.length} novos resultados.`,
               sound: true,
             },
             trigger: null,
@@ -232,6 +233,7 @@ export default function TelaInicial() {
       await salvarBackupNoDrive(identidade.codigo, identidade.idAntigo);
       Alert.alert('Sucesso', 'Exames e código do paciente salvos no seu Google Drive.');
     } catch (error: any) {
+      if (error?.cancelado) return; // a pessoa fechou a tela de login do Google
       Alert.alert('Erro no Backup', error.message);
     } finally {
       setSyncing(false);
@@ -242,19 +244,27 @@ export default function TelaInicial() {
     try {
       setSyncing(true);
       const restaurado = await restaurarBackupDoDrive();
-      // Valida e troca o código ANTES de mexer na lista: backup inválido não muda nada.
-      let codigo = codigoRef.current;
+      // Prepara tudo ANTES de gravar qualquer coisa: se algo falhar aqui, nada muda no celular.
+      const lista = restaurado.exames.map(normalizarLocal).sort((a: Exame, b: Exame) => b.timestamp - a.timestamp);
+      const codigoAnterior = codigoRef.current;
+      let codigo = codigoAnterior;
       if (restaurado.codigoPaciente) codigo = await trocarCodigo(restaurado.codigoPaciente);
       if (restaurado.idAntigo) await guardarIdAntigo(restaurado.idAntigo);
       const idAntigo = restaurado.idAntigo ?? identidade?.idAntigo ?? null;
 
       geracaoRef.current += 1;
       codigoRef.current = codigo;
+      if (codigo !== codigoAnterior) {
+        // Outro código, outra lista: os exames escondidos no código antigo não valem para este.
+        apagadosRef.current = [];
+        await AsyncStorage.removeItem(CHAVE_APAGADOS).catch(() => undefined);
+      }
       setIdentidade({ codigo, idAntigo });
-      aplicarLista(restaurado.exames.map(normalizarLocal).sort((a: Exame, b: Exame) => b.timestamp - a.timestamp));
+      aplicarLista(lista);
       await sincronizar(false);
       Alert.alert('Sucesso', 'Histórico restaurado do seu Google Drive.');
     } catch (error: any) {
+      if (error?.cancelado) return; // a pessoa fechou a tela de login do Google
       Alert.alert('Falha na Restauração', error.message);
     } finally {
       setSyncing(false);
@@ -298,8 +308,14 @@ export default function TelaInicial() {
           style: 'destructive',
           onPress: async () => {
             if (!apagadosRef.current.includes(item.id)) apagadosRef.current = [...apagadosRef.current, item.id];
+            try {
+              // Grava a lista de escondidos primeiro: se o app fechar no meio, o exame não volta.
+              await AsyncStorage.setItem(CHAVE_APAGADOS, JSON.stringify(apagadosRef.current));
+            } catch {
+              Alert.alert('Não foi possível remover', 'O celular está sem espaço. Libere espaço e tente de novo.');
+              return;
+            }
             gravarExames((lista) => lista.filter((e) => e.id !== item.id));
-            await AsyncStorage.setItem(CHAVE_APAGADOS, JSON.stringify(apagadosRef.current));
             if (item.uri?.startsWith('file')) {
               await FileSystem.deleteAsync(item.uri, { idempotent: true }).catch(() => undefined);
             }
