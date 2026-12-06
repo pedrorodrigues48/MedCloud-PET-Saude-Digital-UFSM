@@ -7,7 +7,10 @@ próprio nome do exame. Na dúvida, o exame fica de fora e o laboratório
 preenche na tela de conferência.
 
 Cada resultado devolve também a linha original do PDF (`linha`) e um aviso
-(`suspeito`) quando o valor está fora de qualquer faixa fisiológica possível.
+(`suspeito`) quando o valor está fora de qualquer faixa fisiológica possível,
+quando a unidade impressa no laudo não é a do catálogo, ou quando o laudo traz
+dois valores diferentes para o mesmo exame. Nesses casos, `alerta` explica o
+motivo para a tela de conferência.
 """
 
 from __future__ import annotations
@@ -143,6 +146,28 @@ _ENCHIMENTO = frozenset(
 )
 _PONTUACAO = re.compile(r"[.:;,=_|*\-–—<>·…]+")
 
+# Unidade impressa logo depois do valor (ex.: "mg/dL", "mmol/L", "µUI/mL").
+_UNIDADE_LIDA = re.compile(r"^\s*([a-zµμ%][a-z0-9µμ%/.,³²^]*/[a-z0-9µμ%/.,³²^]+)")
+# Unidades que dão o mesmo número (ex.: mEq/L e mmol/L para sódio e potássio).
+_UNIDADES_EQUIVALENTES: dict[str, tuple[str, ...]] = {
+    "g/dl": ("g/dl",),
+    "mg/dl": ("mg/dl",),
+    "meq/l": ("meq/l", "mmol/l"),
+    "ml/min": ("ml/min",),
+    "u/l": ("u/l", "ui/l", "iu/l"),
+    "ug/dl": ("ug/dl",),
+    "ng/ml": ("ng/ml", "ug/l"),
+    "ng/dl": ("ng/dl",),
+    "pg/ml": ("pg/ml", "ng/l"),
+    "uui/ml": ("uui/ml", "uiu/ml", "mui/l", "miu/l"),
+    "mui/ml": ("mui/ml", "miu/ml", "ui/l", "iu/l"),
+    "mg/l": ("mg/l",),
+    "mm/h": ("mm/h", "mm/1", "mm/hora"),
+    "u/ml": ("u/ml", "ui/ml", "ku/l"),
+}
+# Linhas com resultado antigo não podem ser confundidas com o resultado atual.
+_RESULTADO_ANTERIOR = re.compile(r"anterior|historico|evolutivo")
+
 _ROTULO_PACIENTE = r"(?:(?:id|c[oó]d(?:igo)?\.?)\s*(?:d[oa]\s*)?(?:paciente|medcloud)|prontu[aá]rio)\s*(?:n[ºo°.]*)?\s*[:\-]?\s*"
 _ID_PACIENTE = re.compile(_ROTULO_PACIENTE + r"(\d{5,8})(?!\d)", re.IGNORECASE)
 # Código novo do app: 28 caracteres em base32 Crockford, impresso em grupos de 4 (XXXX-XXXX-...).
@@ -180,6 +205,30 @@ def _para_numero(texto: str, exame: Exame) -> float:
     return float(texto)
 
 
+def _normalizar_unidade(texto: str) -> str:
+    texto = texto.lower().replace("μ", "µ").replace("µ", "u").replace("mcg", "ug").replace("mcl", "ul")
+    return texto.rstrip(".,")
+
+
+def _unidade_diferente(depois: str, exame: Exame) -> str:
+    """Devolve a unidade impressa no laudo quando ela não bate com a do catálogo."""
+    aceitas = _UNIDADES_EQUIVALENTES.get(_normalizar_unidade(exame.unidade))
+    if not aceitas:
+        return ""  # contagens (/mm³), %, segundos e INR: não há o que comparar
+    lida = _UNIDADE_LIDA.match(depois)
+    if not lida:
+        return ""
+    if _normalizar_unidade(lida.group(1)).startswith(aceitas):
+        return ""
+    return lida.group(1)
+
+
+def _trecho_original(original: str, normalizado: str) -> str:
+    """Acha no texto original (com maiúsculas e acentos) um trecho lido na versão normalizada."""
+    posicao = sem_acento(original).find(normalizado)
+    return original[posicao : posicao + len(normalizado)] if posicao >= 0 else normalizado
+
+
 def _formatar(valor: float) -> str:
     return str(int(valor)) if valor == int(valor) else repr(round(valor, 4))
 
@@ -207,6 +256,9 @@ def _ler_valor(resto: str, exame: Exame) -> dict | None:
     if any(p not in _ENCHIMENTO for p in _PONTUACAO.sub(" ", antes).split()):
         return None
     operador = antes.rstrip()[-1:] if antes.rstrip()[-1:] in ("<", ">") else ""
+    # "-13,5" (traço colado no número) é sinal negativo: nenhum exame do catálogo é negativo.
+    if antes.endswith("-"):
+        return None
 
     escolhido = numeros[0]
     if exame.absoluto:
@@ -223,9 +275,19 @@ def _ler_valor(resto: str, exame: Exame) -> dict | None:
         else:
             return None  # só porcentagem na linha
 
+    depois = limpo[escolhido.end() :]
+    # "1e5" ou "1 3,5": o número está quebrado e não dá para saber o valor certo.
+    # (Olha só até o começo da referência, para não confundir "2,5 0,4 a 4,0" com número quebrado.)
+    ate_referencia = trecho[escolhido.end() :]
+    if re.match(r"e\d", depois) or (
+        not exame.absoluto and re.match(r" +\d+(?:[.,]\d+)?(?:\s|$)", ate_referencia)
+    ):
+        return None
+
     valor = _para_numero(escolhido.group(1), exame)
-    if _MIL.match(limpo[escolhido.end() :]):
+    if _MIL.match(depois):
         valor *= 1000
+    unidade_lida = _unidade_diferente(depois, exame)
 
     referencia = ""
     if faixa and faixa.start() >= escolhido.end():
@@ -239,7 +301,8 @@ def _ler_valor(resto: str, exame: Exame) -> dict | None:
         "valor": _formatar(valor),
         "ref": referencia,
         "operador": operador,
-        "suspeito": not (exame.minimo <= valor <= exame.maximo),
+        "suspeito": bool(unidade_lida) or not (exame.minimo <= valor <= exame.maximo),
+        "unidade_lida": unidade_lida,  # ainda em minúsculas: o texto original é recuperado depois
     }
 
 
@@ -249,9 +312,11 @@ def extrair_exames(linhas: list[str]) -> list[dict]:
     resultados: list[dict] = []
 
     for exame, padrao in _COMPILADOS:
-        achado = None
+        achados: list[tuple[dict, str]] = []
         for i, linha in enumerate(normalizadas):
             for nome in padrao.finditer(linha):
+                if _RESULTADO_ANTERIOR.search(linha[: nome.start()]):
+                    continue
                 resto = linha[nome.end() :]
                 achado = _ler_valor(resto, exame)
                 origem = linhas[i]
@@ -261,21 +326,39 @@ def extrair_exames(linhas: list[str]) -> list[dict]:
                         achado = _ler_valor(normalizadas[i + 1], exame)
                         origem = f"{linhas[i]} / {linhas[i + 1]}"
                 if achado:
-                    break
-            if achado:
-                resultados.append(
-                    {
-                        "nome": exame.nome,
-                        "valor": achado["valor"],
-                        "uni": exame.unidade,
-                        "tipo": "lab",
-                        "ref": achado["ref"],
-                        "operador": achado["operador"],
-                        "suspeito": achado["suspeito"],
-                        "linha": origem.strip()[:200],
-                    }
-                )
-                break
+                    achados.append((achado, origem))
+                    break  # um resultado por linha
+
+        if not achados:
+            continue
+        achado, origem = achados[0]
+        alerta = ""
+        if achado["unidade_lida"]:
+            unidade = _trecho_original(origem, achado["unidade_lida"])
+            alerta = f"O laudo usa {unidade}, e não {exame.unidade}. Confira o valor e a unidade."
+        valores = list(dict.fromkeys(a["valor"] for a, _ in achados))
+        if len(valores) > 1:
+            # O primeiro continua sendo o proposto, mas o laboratório precisa conferir.
+            achado = {
+                **achado,
+                "suspeito": True,
+            }
+            alerta = (
+                f"O laudo tem mais de um valor para este exame ({', '.join(valores)}). Confira qual é o atual."
+            )
+        resultados.append(
+            {
+                "nome": exame.nome,
+                "valor": achado["valor"],
+                "uni": exame.unidade,
+                "tipo": "lab",
+                "ref": achado["ref"],
+                "operador": achado["operador"],
+                "suspeito": achado["suspeito"],
+                "alerta": alerta,
+                "linha": origem.strip()[:200],
+            }
+        )
 
     return resultados
 
