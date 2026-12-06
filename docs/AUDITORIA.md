@@ -75,3 +75,43 @@ Prioridade: **P0** = corrigir antes de qualquer coisa, **P1** = logo depois, **P
 3. **V1 a V9**: leitura correta + tela de conferência.
 4. **D3 a D6**: limpeza e ambiente local.
 5. Funcionalidades novas (QR code do site, QR code do médico).
+
+## Revisão de 02/12/2026
+
+Nova passada no portal, na API, no app do paciente e no banco: segurança, acessibilidade (WCAG 2.2 AA),
+LGPD e segurança do paciente, e a leitura dos laudos. Os itens corrigidos estão em PRs separados; o
+resto depende de decisão da equipe ou de alguém com acesso ao painel do Supabase/Vercel.
+
+### Corrigido (PR aberto)
+
+| ID | Problema | PR |
+| --- | --- | --- |
+| R1 | Leitura do PDF grava a unidade do catálogo mesmo quando o laudo usa outra (`88 umol/L` vira `88 mg/dL`) | #26 |
+| R2 | Dois valores diferentes do mesmo exame no laudo: o primeiro vence sem aviso; sinal negativo e número quebrado viram valor | #26 |
+| R3 | Limite de 10 MB na API, mas a Vercel corta em 4,5 MB; leitura do PDF trava o servidor; falso "Acesso PACS" | #27 |
+| R4 | Clique duplo envia o mesmo laudo duas vezes; sem internet, botões falham em silêncio | #28 |
+| R5 | Nome original do PDF (com nome ou CPF do paciente) gravado no banco e mostrado no app | #28 |
+| R6 | Acessibilidade do portal: foco quase invisível, erros sem anúncio, campos da conferência sem nome | #29 |
+| R7 | App mostra o valor sem a referência do laudo e sem dizer se está fora da faixa; gráfico lê "5,2" como 5 | #30 |
+| R8 | Campos manuais do portal gravam referência genérica ("12 - 17") como se fosse do laudo | #30 |
+| R9 | Notificação na tela bloqueada revela o tipo de exame ("Anatomopatológicos") | #31 |
+| R10 | Android copia exames e PDFs para o backup do Google sem o paciente escolher | #31 |
+| R11 | Restauração do backup pode deixar código e lista desencontrados; backup do Drive acumula cópias do código | #31 |
+| R12 | Sem backup do banco | #32 (precisa dos segredos) |
+| R13 | CI sem checagem de tipos do app e sem permissões mínimas | #33 |
+
+### Precisa de decisão ou de acesso ao painel
+
+| ID | Prioridade | O que fazer | Quem |
+| --- | --- | --- | --- |
+| R14 | P0 | Rodar `supabase/fase2_2_fechar.sql`: até lá, exames com ID antigo de 6 dígitos podem ser lidos por qualquer pessoa (e os PDFs antigos são públicos) | Supabase |
+| R15 | P0 | Cadastro aberto no Supabase (**Allow new users to sign up** ligado): qualquer pessoa cria conta e envia exame. **Decisão de 02/12/2026: fica aberto por enquanto**, até definir quem mantém o projeto. Até lá, usar só laudos de teste. Opções para depois: uma conta institucional do laboratório com o cadastro desligado, ou cadastro aberto com aprovação no painel | Equipe |
+| R16 | P1 | Aviso de privacidade (LGPD) no app e no portal: quem é o controlador, finalidade, onde os dados ficam (EUA), por quanto tempo, direitos do titular e contato | Equipe + orientação |
+| R17 | P1 | Banco em `us-east-1` (EUA). Para dado sensível, o ideal é `sa-east-1` (São Paulo); exige projeto novo e migração | Equipe |
+| R18 | P1 | API de leitura (`/api/process-pdf`) sem login e sem limite de requisições. Login quebraria o botão "Ler valores do PDF" do app; o mais simples é um limite no Vercel Firewall | Vercel |
+| R19 | P1 | O sinal `<`/`>` (ex.: "PCR < 0,5") se perde: o banco descarta o campo `operador`. Exige mudar `medcloud.sem_senha_pacs` | Supabase |
+| R20 | P2 | Botão "Ler valores do PDF" no app grava valores sem conferência do laboratório. Remover, ou marcar "não conferido" | Equipe |
+| R21 | P2 | Remover o backup do Google Drive do app (hoje é o único jeito de trocar de celular: precisa de outra saída antes) | Equipe |
+| R22 | P2 | Proxy `/supabase/*` na Vercel junta todos os usuários num IP só (limite de login por IP vira um só) | Equipe |
+| R23 | P2 | Bordas dos campos com contraste abaixo de 3:1 (`--borda-campo`); corrigir escurece um pouco o visual | Equipe |
+| R24 | P2 | Dividir `app/index.tsx` (cerca de 500 linhas) em componentes, depois dos PRs #30 e #31 | Dev |
