@@ -297,7 +297,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // o laboratório vê cada valor ao lado da linha original do PDF e confirma.
 // ---------------------------------------------------------------------------
 
-const TAMANHO_MAXIMO_PDF = 10 * 1024 * 1024; // mesmo limite da API
+const TAMANHO_MAXIMO_PDF = 4 * 1024 * 1024; // mesmo limite da API (a Vercel corta acima de 4,5 MB)
 
 // ---------------------------------------------------------------------------
 // Código do paciente
@@ -423,7 +423,8 @@ function adicionarLinhaConferencia(dado) {
     } else {
         tdOrigem.appendChild(criar('code', {}, dado.linha || ''));
         if (dado.suspeito) {
-            tdOrigem.appendChild(criar('span', { class: 'selo selo-alerta' }, 'Valor fora do esperado. Confira no laudo.'));
+            const motivo = dado.alerta || 'Valor fora do esperado. Confira no laudo.';
+            tdOrigem.appendChild(criar('span', { class: 'selo selo-alerta' }, motivo));
         }
     }
 
@@ -604,7 +605,7 @@ window.sendFile = async function () {
         return;
     }
     if (file.size > TAMANHO_MAXIMO_PDF) {
-        showStatus('O PDF passa do limite de 10 MB.', 'error');
+        showStatus('O PDF passa do limite de 4 MB.', 'error');
         return;
     }
     if (lido.erro) {
