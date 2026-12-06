@@ -48,7 +48,11 @@
       "expo-secure-store"
     ],
     "extra": {
-      "router": {}
-    }
+      "router": {},
+      "eas": {
+        "projectId": "931d251a-3f43-48e4-837e-15a6e49dc6e0"
+      }
+    },
+    "owner": "pedrorodrigues.48"
   }
 }
