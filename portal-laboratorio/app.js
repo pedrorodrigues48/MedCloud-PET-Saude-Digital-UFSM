@@ -30,19 +30,21 @@ function showStatus(message, type = 'loading') {
     
     let icon = '';
     if (type === 'error') {
-        icon = '<i class="ph ph-warning-circle"></i>';
+        icon = '<i class="ph ph-warning-circle" aria-hidden="true"></i>';
         statusDiv.classList.add('status-error');
     } else if (type === 'success') {
-        icon = '<i class="ph ph-check-circle"></i>';
+        icon = '<i class="ph ph-check-circle" aria-hidden="true"></i>';
         statusDiv.classList.add('status-success');
     } else if (type === 'ai') {
-        icon = '<i class="ph ph-spinner-gap ph-spin"></i>';
+        icon = '<i class="ph ph-spinner-gap ph-spin" aria-hidden="true"></i>';
         statusDiv.classList.add('ai-processing');
     } else {
-        icon = '<i class="ph ph-spinner-gap ph-spin"></i>';
+        icon = '<i class="ph ph-spinner-gap ph-spin" aria-hidden="true"></i>';
         statusDiv.classList.add('status-loading');
     }
 
+    // Erro interrompe o leitor de tela (alert); o resto é anunciado sem interromper (status).
+    statusDiv.setAttribute('role', type === 'error' ? 'alert' : 'status');
     statusDiv.innerHTML = icon + ' ';
     const texto = document.createElement('span');
     texto.textContent = message; // textContent: mensagem nunca é interpretada como HTML
@@ -74,6 +76,8 @@ function trocarTela(mostrar) {
         el.hidden = id !== mostrar;
     });
     if (mostrar === 'dashboardScreen') window.alternarPaineis();
+    // O elemento com foco sumiu junto com a tela anterior: leva o foco ao título da nova tela.
+    document.querySelector(`#${mostrar} h1`)?.focus();
 }
 
 function avisoLogin(texto, tipo = 'error') {
@@ -256,10 +260,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     
     // Botões (sem onclick no HTML, para a política de segurança bloquear scripts injetados)
-    document.getElementById('btnLogin').addEventListener('click', () => window.fazerLogin());
+    document.getElementById('formLogin').addEventListener('submit', (e) => {
+        e.preventDefault();
+        window.fazerLogin();
+    });
     document.getElementById('btnSair').addEventListener('click', () => window.sair());
     document.getElementById('btnEsqueci').addEventListener('click', () => window.esqueciSenha());
-    document.getElementById('btnSalvarSenha').addEventListener('click', () => window.salvarNovaSenha());
+    document.getElementById('formSenha').addEventListener('submit', (e) => {
+        e.preventDefault();
+        window.salvarNovaSenha();
+    });
     iniciarSessao();
     document.getElementById('category').addEventListener('change', () => window.alternarPaineis());
     document.getElementById('sendBtn').addEventListener('click', () => window.sendFile());
@@ -275,11 +285,6 @@ document.addEventListener('DOMContentLoaded', () => {
             // O resultado (sucesso ou erro) aparece perto do botão principal, lá em cima.
             document.getElementById('statusMessage').scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
-    });
-
-    // Suporte a "Enter" no login
-    document.getElementById('passLogin')?.addEventListener('keypress', function (e) {
-        if (e.key === 'Enter') window.fazerLogin();
     });
 });
 
@@ -363,9 +368,15 @@ function atualizarEtapas() {
         2: emConferencia ? 'feita' : (temPdf ? 'atual' : 'pendente'),
         3: emConferencia ? 'atual' : 'pendente',
     };
+    const descricao = { feita: 'concluída', atual: 'etapa atual', pendente: 'pendente' };
     document.querySelectorAll('[data-etapa]').forEach(el => {
+        const estado = estados[el.dataset.etapa];
         el.classList.remove('feita', 'atual', 'pendente');
-        el.classList.add(estados[el.dataset.etapa]);
+        el.classList.add(estado);
+        // O estado é só visual (cor e ícone); o leitor de tela recebe em texto.
+        let texto = el.querySelector('.sr-only');
+        if (!texto) texto = el.appendChild(criar('span', { class: 'sr-only' }));
+        texto.textContent = ` (${descricao[estado]})`;
     });
 }
 
@@ -373,14 +384,15 @@ function adicionarLinhaConferencia(dado) {
     const tr = criar('tr');
     if (dado.suspeito) tr.classList.add('linha-suspeita');
 
-    const incluir = criar('input', { type: 'checkbox', 'aria-label': 'Incluir este exame' });
+    const rotulo = dado.nome || 'exame novo';
+    const incluir = criar('input', { type: 'checkbox', 'aria-label': `Enviar ${rotulo}` });
     incluir.checked = true;
     incluir.className = 'conf-incluir';
     tr.appendChild(criar('td')).appendChild(incluir);
 
     const tdNome = tr.appendChild(criar('td'));
     if (dado.novo) {
-        tdNome.appendChild(criar('input', { type: 'text', class: 'conf-nome', placeholder: 'Nome do exame', maxlength: '60' }));
+        tdNome.appendChild(criar('input', { type: 'text', class: 'conf-nome', placeholder: 'Nome do exame', 'aria-label': 'Nome do exame', maxlength: '60' }));
     } else {
         const nome = criar('span', { class: 'conf-nome' }, dado.nome);
         nome.dataset.nome = dado.nome;
@@ -388,13 +400,13 @@ function adicionarLinhaConferencia(dado) {
     }
 
     const tdValor = tr.appendChild(criar('td'));
-    const valor = criar('input', { type: 'number', step: 'any', class: 'conf-valor', 'aria-label': 'Valor' });
+    const valor = criar('input', { type: 'number', step: 'any', class: 'conf-valor', 'aria-label': `Valor de ${rotulo}` });
     valor.value = dado.valor ?? '';
     tdValor.appendChild(valor);
 
     const tdUni = tr.appendChild(criar('td'));
     if (dado.novo) {
-        tdUni.appendChild(criar('input', { type: 'text', class: 'conf-uni', placeholder: 'Unidade', maxlength: '15' }));
+        tdUni.appendChild(criar('input', { type: 'text', class: 'conf-uni', placeholder: 'Unidade', 'aria-label': 'Unidade', maxlength: '15' }));
     } else {
         const uni = criar('span', { class: 'conf-uni' }, dado.uni || '');
         tdUni.appendChild(uni);
@@ -430,6 +442,8 @@ function mostrarConferencia(dados, aviso) {
     emConferencia = true;
     rotuloBotao();
     atualizarEtapas();
+    // Quem usa leitor de tela precisa saber que a etapa 3 apareceu.
+    document.getElementById('tituloConferencia')?.focus({ preventScroll: true });
 }
 
 window.adicionarExameManual = function () {
@@ -579,7 +593,6 @@ window.sendFile = async function () {
             await salvarExame({ patientId, antigo, category, file, payloadJSON: dados });
             showStatus(`Transmitido com sucesso (${dados.length} ${dados.length === 1 ? 'valor conferido' : 'valores conferidos'}).${avisoIdAntigo(antigo)}`, 'success');
             limparFormulario();
-            setTimeout(() => clearStatus(), 5000);
             return;
         }
 
@@ -657,7 +670,6 @@ window.sendFile = async function () {
         await salvarExame({ patientId, antigo, category, file, payloadJSON });
         showStatus(`Transmitido com sucesso!${avisoIdAntigo(antigo)}`, 'success');
         limparFormulario();
-        setTimeout(() => clearStatus(), 5000);
 
     } catch (error) {
         // Falha de rede do navegador vem em inglês ("Failed to fetch"): troca por uma frase clara.

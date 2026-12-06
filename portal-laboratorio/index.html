@@ -20,7 +20,7 @@
 
     <!-- Tela de login -->
     <div id="loginScreen" class="acesso">
-        <aside class="acesso-arte" aria-hidden="false">
+        <aside class="acesso-arte">
             <p class="marca marca-clara" translate="no"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h11l6 6v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M19 3v6h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><rect x="10" y="14" width="11" height="2.6" rx="1.3" fill="#8f7cc7"/><rect x="10" y="19" width="8" height="2.6" rx="1.3" fill="#4a8fd1"/><rect x="10" y="24" width="10" height="2.6" rx="1.3" fill="#e3b23c"/></svg>Med<b>Cloud</b></p>
             <svg class="arte-exames" viewBox="0 0 360 252" role="img" aria-label="Um tubo de coleta, uma tomografia e uma lâmina de biópsia"><path d="M45 72h30v118a15 15 0 0 1-30 0z" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.55)" stroke-width="2"/><path d="M48 136h24v54a12 12 0 0 1-24 0z" fill="#efd98f"/><rect x="41" y="48" width="38" height="26" rx="4" fill="#8f7cc7"/><rect x="41" y="48" width="38" height="6" rx="3" fill="rgba(255,255,255,.28)"/><rect x="49" y="88" width="22" height="36" rx="2" fill="#fff"/><rect x="52.0" y="93" width="2" height="24" fill="#14211c"/><rect x="54.2" y="93" width="1.2" height="24" fill="#14211c"/><rect x="56.4" y="93" width="1.2" height="24" fill="#14211c"/><rect x="58.6" y="93" width="2" height="24" fill="#14211c"/><rect x="60.8" y="93" width="1.2" height="24" fill="#14211c"/><rect x="63.0" y="93" width="1.2" height="24" fill="#14211c"/><rect x="65.2" y="93" width="2" height="24" fill="#14211c"/><rect x="67.4" y="93" width="1.2" height="24" fill="#14211c"/><rect x="122" y="66" width="116" height="128" rx="6" fill="#08241b" stroke="rgba(255,255,255,.55)" stroke-width="2"/><rect x="131" y="75" width="22" height="3" rx="1.5" fill="rgba(255,255,255,.45)"/><rect x="131" y="81" width="14" height="3" rx="1.5" fill="rgba(255,255,255,.3)"/><ellipse cx="180" cy="136" rx="44" ry="36" fill="rgba(74,143,209,.12)" stroke="#4a8fd1" stroke-width="3"/><ellipse cx="163" cy="131" rx="13" ry="21" fill="rgba(134,190,240,.45)"/><ellipse cx="197" cy="131" rx="13" ry="21" fill="rgba(134,190,240,.45)"/><circle cx="180" cy="161" r="6" fill="#4a8fd1"/><rect x="282" y="56" width="36" height="140" rx="3" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.55)" stroke-width="2"/><rect x="285" y="59" width="30" height="34" rx="2" fill="#e3b23c"/><rect x="290" y="68" width="20" height="2.5" fill="rgba(20,33,28,.5)"/><rect x="290" y="74" width="14" height="2.5" fill="rgba(20,33,28,.5)"/><rect x="286" y="108" width="28" height="76" rx="1" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.3)"/><path d="M292 132c6-7 17-5 20 3s1 15-5 19-16 4-18-4-3-11 3-18z" fill="#d98aa8"/><circle cx="297" cy="139" r="2" fill="#7a4a8e"/><circle cx="304" cy="135" r="1.6" fill="#7a4a8e"/><circle cx="306" cy="146" r="2" fill="#7a4a8e"/><circle cx="298" cy="151" r="1.6" fill="#7a4a8e"/><rect x="10" y="208" width="340" height="10" rx="5" fill="#0a2a20"/><g fill="rgba(255,255,255,.75)" font-family="IBM Plex Mono, monospace" font-size="13" text-anchor="middle"><text x="60" y="242">Laboratório</text><text x="180" y="242">Imagem</text><text x="300" y="242">Patologia</text></g></svg>
             <div class="arte-texto">
@@ -31,9 +31,11 @@
         </aside>
         <main class="tela-acesso">
         <p class="marca" translate="no"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h11l6 6v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M19 3v6h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><rect x="10" y="14" width="11" height="2.6" rx="1.3" fill="#8f7cc7"/><rect x="10" y="19" width="8" height="2.6" rx="1.3" fill="#4a8fd1"/><rect x="10" y="24" width="10" height="2.6" rx="1.3" fill="#e3b23c"/></svg>Med<b>Cloud</b> <span>Laboratório</span></p>
-        <h1>Entrar</h1>
+        <h1 tabindex="-1">Entrar</h1>
         <p class="subtitle">Acesso da equipe do laboratório.</p>
 
+        <!-- Formulário de verdade: Enter envia de qualquer campo e o gerenciador de senhas reconhece. -->
+        <form id="formLogin" novalidate>
         <div class="form-group">
             <label for="userLogin">E-mail</label>
             <input type="email" id="userLogin" placeholder="voce@laboratorio.com" autocomplete="username" autocapitalize="none" autocorrect="off">
@@ -46,7 +48,8 @@
 
         <p id="avisoLogin" class="aviso-login" role="alert" style="display: none;"></p>
 
-        <button id="btnLogin">Entrar</button>
+        <button type="submit" id="btnLogin">Entrar</button>
+        </form>
         <button type="button" id="btnEsqueci" class="link-simples">Esqueci minha senha</button>
 
         <section class="paciente">
@@ -67,7 +70,7 @@
 
     <!-- Tela para criar senha (link de convite ou de "esqueci minha senha") -->
     <div id="senhaScreen" class="acesso" hidden>
-        <aside class="acesso-arte" aria-hidden="false">
+        <aside class="acesso-arte">
             <p class="marca marca-clara" translate="no"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h11l6 6v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M19 3v6h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><rect x="10" y="14" width="11" height="2.6" rx="1.3" fill="#8f7cc7"/><rect x="10" y="19" width="8" height="2.6" rx="1.3" fill="#4a8fd1"/><rect x="10" y="24" width="10" height="2.6" rx="1.3" fill="#e3b23c"/></svg>Med<b>Cloud</b></p>
             <svg class="arte-exames" viewBox="0 0 360 252" aria-hidden="true"><path d="M45 72h30v118a15 15 0 0 1-30 0z" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.55)" stroke-width="2"/><path d="M48 136h24v54a12 12 0 0 1-24 0z" fill="#efd98f"/><rect x="41" y="48" width="38" height="26" rx="4" fill="#8f7cc7"/><rect x="41" y="48" width="38" height="6" rx="3" fill="rgba(255,255,255,.28)"/><rect x="49" y="88" width="22" height="36" rx="2" fill="#fff"/><rect x="52.0" y="93" width="2" height="24" fill="#14211c"/><rect x="54.2" y="93" width="1.2" height="24" fill="#14211c"/><rect x="56.4" y="93" width="1.2" height="24" fill="#14211c"/><rect x="58.6" y="93" width="2" height="24" fill="#14211c"/><rect x="60.8" y="93" width="1.2" height="24" fill="#14211c"/><rect x="63.0" y="93" width="1.2" height="24" fill="#14211c"/><rect x="65.2" y="93" width="2" height="24" fill="#14211c"/><rect x="67.4" y="93" width="1.2" height="24" fill="#14211c"/><rect x="122" y="66" width="116" height="128" rx="6" fill="#08241b" stroke="rgba(255,255,255,.55)" stroke-width="2"/><rect x="131" y="75" width="22" height="3" rx="1.5" fill="rgba(255,255,255,.45)"/><rect x="131" y="81" width="14" height="3" rx="1.5" fill="rgba(255,255,255,.3)"/><ellipse cx="180" cy="136" rx="44" ry="36" fill="rgba(74,143,209,.12)" stroke="#4a8fd1" stroke-width="3"/><ellipse cx="163" cy="131" rx="13" ry="21" fill="rgba(134,190,240,.45)"/><ellipse cx="197" cy="131" rx="13" ry="21" fill="rgba(134,190,240,.45)"/><circle cx="180" cy="161" r="6" fill="#4a8fd1"/><rect x="282" y="56" width="36" height="140" rx="3" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.55)" stroke-width="2"/><rect x="285" y="59" width="30" height="34" rx="2" fill="#e3b23c"/><rect x="290" y="68" width="20" height="2.5" fill="rgba(20,33,28,.5)"/><rect x="290" y="74" width="14" height="2.5" fill="rgba(20,33,28,.5)"/><rect x="286" y="108" width="28" height="76" rx="1" fill="rgba(255,255,255,.06)" stroke="rgba(255,255,255,.3)"/><path d="M292 132c6-7 17-5 20 3s1 15-5 19-16 4-18-4-3-11 3-18z" fill="#d98aa8"/><circle cx="297" cy="139" r="2" fill="#7a4a8e"/><circle cx="304" cy="135" r="1.6" fill="#7a4a8e"/><circle cx="306" cy="146" r="2" fill="#7a4a8e"/><circle cx="298" cy="151" r="1.6" fill="#7a4a8e"/><rect x="10" y="208" width="340" height="10" rx="5" fill="#0a2a20"/><g fill="rgba(255,255,255,.75)" font-family="IBM Plex Mono, monospace" font-size="13" text-anchor="middle"><text x="60" y="242">Laboratório</text><text x="180" y="242">Imagem</text><text x="300" y="242">Patologia</text></g></svg>
             <div class="arte-texto">
@@ -78,19 +81,21 @@
         </aside>
         <main class="tela-acesso">
         <p class="marca" translate="no"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h11l6 6v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M19 3v6h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><rect x="10" y="14" width="11" height="2.6" rx="1.3" fill="#8f7cc7"/><rect x="10" y="19" width="8" height="2.6" rx="1.3" fill="#4a8fd1"/><rect x="10" y="24" width="10" height="2.6" rx="1.3" fill="#e3b23c"/></svg>Med<b>Cloud</b> <span>Laboratório</span></p>
-        <h1>Crie sua senha</h1>
-        <p class="subtitle">Use pelo menos 10 caracteres.</p>
+        <h1 tabindex="-1">Crie sua senha</h1>
+        <p class="subtitle" id="regraSenha">Use pelo menos 10 caracteres.</p>
 
+        <form id="formSenha" novalidate>
         <div class="form-group">
             <label for="novaSenha">Nova senha</label>
-            <input type="password" id="novaSenha" autocomplete="new-password">
+            <input type="password" id="novaSenha" autocomplete="new-password" aria-describedby="regraSenha">
         </div>
         <div class="form-group">
             <label for="novaSenhaConfirma">Repita a senha</label>
             <input type="password" id="novaSenhaConfirma" autocomplete="new-password">
         </div>
         <p id="avisoSenha" class="aviso-login aviso-error" role="alert" style="display: none;"></p>
-        <button type="button" id="btnSalvarSenha">Salvar senha e entrar</button>
+        <button type="submit" id="btnSalvarSenha">Salvar senha e entrar</button>
+        </form>
         </main>
     </div>
 
@@ -100,12 +105,12 @@
             <p class="marca" translate="no"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h11l6 6v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M19 3v6h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><rect x="10" y="14" width="11" height="2.6" rx="1.3" fill="#8f7cc7"/><rect x="10" y="19" width="8" height="2.6" rx="1.3" fill="#4a8fd1"/><rect x="10" y="24" width="10" height="2.6" rx="1.3" fill="#e3b23c"/></svg>Med<b>Cloud</b> <span>Laboratório</span></p>
             <div class="barra-usuario">
                 <span id="usuarioLogado" class="usuario-logado"></span>
-                <button id="btnSair" class="btn-sair">Sair</button>
+                <button type="button" id="btnSair" class="btn-sair">Sair</button>
             </div>
         </header>
 
         <main class="painel">
-            <h1>Enviar laudo</h1>
+            <h1 tabindex="-1">Enviar laudo</h1>
             <p class="subtitle">O laudo vai para o prontuário do paciente no app.</p>
 
             <div class="grid-2">
@@ -114,8 +119,8 @@
 
                     <div class="form-group">
                         <label for="patientId">Código do paciente</label>
-                        <input type="text" id="patientId" class="campo-codigo" translate="no" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false">
-                        <small class="dica-campo">Está no app do paciente, em texto e QR code. Leia o QR com o leitor ou digite. O ID antigo de 6 dígitos só vale até o fim da transição.</small>
+                        <input type="text" id="patientId" class="campo-codigo" translate="no" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" maxlength="48" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="dicaCodigo">
+                        <small class="dica-campo" id="dicaCodigo">Está no app do paciente, em texto e QR code. Leia o QR com o leitor ou digite. O ID antigo de 6 dígitos só vale até o fim da transição.</small>
                     </div>
 
                     <div class="form-group">
@@ -133,7 +138,7 @@
                         <label class="file-upload-wrapper">
                             <span class="file-upload-content">
                                 <i class="ph ph-file-pdf" aria-hidden="true"></i>
-                                <span id="fileNameDisplay">Clique para anexar PDF</span>
+                                <span id="fileNameDisplay" aria-live="polite">Clique para anexar PDF</span>
                             </span>
                             <input type="file" id="fileInput" accept=".pdf">
                         </label>
@@ -184,27 +189,27 @@
                         <p class="info-alert">Nesta categoria não há leitura automática nem link de PACS. O PDF é arquivado e entregue inteiro ao paciente.</p>
                     </div>
 
-                    <button id="sendBtn">Enviar</button>
+                    <button type="button" id="sendBtn">Enviar</button>
                     <div id="statusMessage" role="status" style="display: none;"></div>
                 </section>
             </div>
 
             <!-- Conferência dos valores lidos (só para exames laboratoriais) -->
             <section id="boxConferencia" class="etapa" style="display: none;">
-                <h2><span class="num" data-etapa="3">3</span> Confira antes de enviar</h2>
+                <h2 id="tituloConferencia" tabindex="-1"><span class="num" data-etapa="3">3</span> Confira antes de enviar</h2>
                 <p class="texto-ajuda">
                     Compare cada valor com a linha original do laudo. Corrija o que estiver errado e desmarque o que não deve ir para o paciente.
                 </p>
-                <p id="avisoConferencia" class="conf-aviso" style="display: none;"></p>
+                <p id="avisoConferencia" class="conf-aviso" role="status" style="display: none;"></p>
                 <div class="conf-rolagem">
                     <table class="conf-tabela">
                         <thead>
                             <tr>
-                                <th>Enviar</th>
-                                <th>Exame</th>
-                                <th>Valor</th>
-                                <th>Unidade</th>
-                                <th>Linha original do laudo</th>
+                                <th scope="col">Enviar</th>
+                                <th scope="col">Exame</th>
+                                <th scope="col">Valor</th>
+                                <th scope="col">Unidade</th>
+                                <th scope="col">Linha original do laudo</th>
                             </tr>
                         </thead>
                         <tbody id="corpoConferencia"></tbody>
