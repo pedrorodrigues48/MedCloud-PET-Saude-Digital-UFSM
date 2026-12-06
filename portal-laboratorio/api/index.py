@@ -10,7 +10,8 @@ import urllib.parse
 import urllib.request
 
 import pymupdf
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -18,7 +19,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from _extrator import extrair_exames, extrair_id_paciente, linhas_do_pdf, normalizar_codigo  # noqa: E402
 
-TAMANHO_MAXIMO = 10 * 1024 * 1024  # 10 MB
+# A Vercel recusa corpos acima de 4,5 MB antes de chegar aqui; 4 MB deixa folga para o multipart.
+TAMANHO_MAXIMO = 4 * 1024 * 1024  # 4 MB
 PAGINAS_MAXIMAS = 30
 VALIDADE_LINK = 300  # segundos que o link assinado do PDF vale
 
@@ -39,14 +41,26 @@ if _origens:
     )
 
 
+@app.middleware("http")
+async def recusar_corpo_grande(request: Request, call_next):
+    """Recusa cedo um envio grande demais, antes de ler o corpo inteiro."""
+    tamanho = request.headers.get("content-length", "")
+    if tamanho.isdigit() and int(tamanho) > TAMANHO_MAXIMO + 64 * 1024:
+        return JSONResponse(status_code=413, content={"detail": "O PDF passa do limite de 4 MB."})
+    return await call_next(request)
+
+
 def _acesso_pacs(texto: str) -> dict | None:
     """Indica que o laudo traz acesso a um visualizador de imagem (PACS).
 
     Usuário e senha NÃO são devolvidos: ficam só no PDF, que o paciente já tem.
     Devolve só o endereço do visualizador, quando aparece no texto.
     """
-    usuario = re.search(r"(?:Usu[aá]rio|Login|Accession(?: Number)?|Protocolo)\s*[:\-]?\s*([\w\d]+)", texto, re.IGNORECASE)
-    senha = re.search(r"(?:Senha|Password|Pin)\s*[:\-]?\s*([\w\d@#$%&*!]+)", texto, re.IGNORECASE)
+    # Palavra inteira e com ":" ou "-": "Pinheiro" ou "Protocolo de coleta" não contam.
+    usuario = re.search(
+        r"\b(?:Usu[aá]rio|Login|Accession(?: Number)?|Protocolo)\s*[:\-]\s*([\w\d]+)", texto, re.IGNORECASE
+    )
+    senha = re.search(r"\b(?:Senha|Password|Pin)\s*[:\-]\s*([\w\d@#$%&*!]+)", texto, re.IGNORECASE)
     if not (usuario and senha):
         return None
     url = re.search(r"https://[\w\-\.]+(?:/[\w\-\./?%&=]*)?", texto)
@@ -61,10 +75,11 @@ def _acesso_pacs(texto: str) -> dict | None:
 
 @app.post("/api/parse-pdf")
 @app.post("/api/process-pdf")
-async def process_pdf(file: UploadFile = File(...)):
-    conteudo = await file.read(TAMANHO_MAXIMO + 1)
+def process_pdf(file: UploadFile = File(...)):
+    # Função comum (não async): o FastAPI roda em outra thread e a leitura do PDF não trava o servidor.
+    conteudo = file.file.read(TAMANHO_MAXIMO + 1)
     if len(conteudo) > TAMANHO_MAXIMO:
-        raise HTTPException(status_code=413, detail="O PDF passa do limite de 10 MB.")
+        raise HTTPException(status_code=413, detail="O PDF passa do limite de 4 MB.")
     if not conteudo.startswith(b"%PDF-"):
         raise HTTPException(status_code=415, detail="O arquivo enviado não é um PDF.")
 
@@ -157,7 +172,14 @@ def laudo_link(pedido: PedidoLaudo):
             raise ValueError("resposta sem signedURL")
     except HTTPException:
         raise
-    except (urllib.error.URLError, ValueError, TimeoutError):
+    except urllib.error.HTTPError as erro:
+        if 400 <= erro.code < 500:
+            # O banco recusou o pedido (exame de outro paciente, id que não existe): para o app é "não encontrado".
+            log.warning("Supabase recusou o pedido do laudo %s com %s", pedido.exameId, erro.code)
+            raise HTTPException(status_code=404, detail="Laudo não encontrado.") from None
+        log.exception("Falha ao gerar link do laudo")
+        raise HTTPException(status_code=502, detail="Não foi possível abrir o laudo agora. Tente de novo.") from None
+    except (OSError, ValueError):  # URLError, timeout e conexão caída são OSError
         log.exception("Falha ao gerar link do laudo")
         raise HTTPException(status_code=502, detail="Não foi possível abrir o laudo agora. Tente de novo.") from None
 
