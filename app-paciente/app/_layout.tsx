@@ -7,7 +7,6 @@ import {
 } from '@expo-google-fonts/ibm-plex-sans';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import 'react-native-reanimated';
 
 export default function RootLayout() {
   // Mesma fonte do portal do laboratório (IBM Plex). Se falhar, segue com a fonte do sistema.
