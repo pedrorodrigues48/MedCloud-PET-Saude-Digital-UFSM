@@ -9,6 +9,10 @@ if (window.location.protocol.startsWith('http') && window.location.hostname !== 
 const supabaseKey = 'sb_publishable__ArqbbdwN_zbCqkrRDcPXA_ZEKrmwYV';
 let supabaseClient = null;
 
+// Lido antes de criar o cliente: o SDK pode limpar o endereço ao processar o link do e-mail.
+const VEIO_DE_LINK = /type=(invite|recovery)/.test(window.location.hash);
+const LINK_COM_ERRO = /error_description=/.test(window.location.hash);
+
 try {
     if (window.supabase && window.supabase.createClient) {
         supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
@@ -120,10 +124,21 @@ window.esqueciSenha = async function () {
         avisoLogin('Digite seu e-mail no campo acima e clique de novo em "Esqueci minha senha".');
         return;
     }
-    if (!supabaseClient) return;
-    // A resposta é sempre a mesma, para não revelar quais e-mails têm conta.
-    await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/' });
-    avisoLogin('Se esse e-mail tiver acesso, chega um link para criar uma nova senha.', 'ok');
+    if (!supabaseClient) {
+        avisoLogin('Sem conexão com o servidor. Verifique a internet.');
+        return;
+    }
+    const btn = document.getElementById('btnEsqueci');
+    btn.disabled = true; // evita mandar vários e-mails com cliques repetidos
+    try {
+        // A resposta é sempre a mesma, para não revelar quais e-mails têm conta.
+        await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/' });
+        avisoLogin('Se esse e-mail tiver acesso, chega um link para criar uma nova senha.', 'ok');
+    } catch {
+        avisoLogin('Sem conexão com o servidor. Verifique a internet e tente de novo.');
+    } finally {
+        btn.disabled = false;
+    }
 };
 
 window.salvarNovaSenha = async function () {
@@ -140,22 +155,38 @@ window.salvarNovaSenha = async function () {
         aviso.textContent = 'As duas senhas não são iguais.';
         return;
     }
-    const { error } = await supabaseClient.auth.updateUser({ password: senha });
-    if (error) {
-        aviso.textContent = 'Não foi possível salvar a senha. Peça um novo link.';
+    if (!supabaseClient) {
+        aviso.textContent = 'Sem conexão com o servidor. Verifique a internet.';
         return;
     }
-    document.getElementById('novaSenha').value = '';
-    document.getElementById('novaSenhaConfirma').value = '';
-    aviso.style.display = 'none';
-    history.replaceState(null, '', window.location.pathname); // limpa o token da barra de endereço
-    const { data } = await supabaseClient.auth.getSession();
-    mostrarUsuario(data.session);
-    trocarTela('dashboardScreen');
+    const btn = document.getElementById('btnSalvarSenha');
+    btn.disabled = true;
+    try {
+        const { error } = await supabaseClient.auth.updateUser({ password: senha });
+        if (error) {
+            aviso.textContent = 'Não foi possível salvar a senha. Peça um novo link.';
+            return;
+        }
+        document.getElementById('novaSenha').value = '';
+        document.getElementById('novaSenhaConfirma').value = '';
+        aviso.style.display = 'none';
+        history.replaceState(null, '', window.location.pathname); // limpa o token da barra de endereço
+        const { data } = await supabaseClient.auth.getSession();
+        mostrarUsuario(data.session);
+        trocarTela('dashboardScreen');
+    } catch {
+        aviso.textContent = 'Sem conexão com o servidor. Verifique a internet e tente de novo.';
+    } finally {
+        btn.disabled = false;
+    }
 };
 
 window.sair = async function () {
-    if (supabaseClient) await supabaseClient.auth.signOut();
+    try {
+        if (supabaseClient) await supabaseClient.auth.signOut();
+    } catch {
+        // Sem internet: a sessão local é apagada mesmo assim pelo SDK; a tela volta ao login.
+    }
     document.getElementById('userLogin').value = '';
     document.getElementById('passLogin').value = '';
     window.cancelarConferencia();
@@ -166,7 +197,6 @@ window.sair = async function () {
 // Ao abrir a página: link de convite/recuperação de senha, ou sessão já salva.
 async function iniciarSessao() {
     if (!supabaseClient) return;
-    const veioDeLink = /type=(invite|recovery)/.test(window.location.hash);
 
     supabaseClient.auth.onAuthStateChange((evento, sessao) => {
         if (evento === 'PASSWORD_RECOVERY') trocarTela('senhaScreen');
@@ -174,13 +204,19 @@ async function iniciarSessao() {
         mostrarUsuario(sessao);
     });
 
-    const { data } = await supabaseClient.auth.getSession();
-    if (data.session && veioDeLink) {
+    let data = { session: null };
+    try {
+        ({ data } = await supabaseClient.auth.getSession());
+    } catch {
+        avisoLogin('Sem conexão com o servidor. Verifique a internet.');
+        return;
+    }
+    if (data.session && VEIO_DE_LINK) {
         trocarTela('senhaScreen');
     } else if (data.session) {
         mostrarUsuario(data.session);
         trocarTela('dashboardScreen');
-    } else if (/error_description=/.test(window.location.hash)) {
+    } else if (LINK_COM_ERRO) {
         avisoLogin('O link expirou ou já foi usado. Peça um novo em "Esqueci minha senha".');
     }
 }
@@ -444,6 +480,11 @@ async function lerPdfNoServidor(file) {
     return resposta.json();
 }
 
+function nomePadronizado(category) {
+    const hoje = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+    return `Laudo ${category} ${hoje}.pdf`;
+}
+
 async function salvarExame({ patientId, antigo, category, file, payloadJSON }) {
     showStatus('Salvando o laudo…', 'loading');
 
@@ -466,7 +507,8 @@ async function salvarExame({ patientId, antigo, category, file, payloadJSON }) {
             paciente_id: patientId,
             url_laudo: urlLaudo,
             categoria: category,
-            nome_arquivo: file.name,
+            // Nunca o nome original do arquivo: costuma trazer nome ou CPF do paciente.
+            nome_arquivo: nomePadronizado(category),
             dados_estruturados: payloadJSON
         }]);
     if (dbError) {
@@ -487,7 +529,10 @@ function limparFormulario() {
 }
 
 // Fluxo principal de envio
+let enviando = false; // impede dois envios do mesmo laudo com clique duplo
+
 window.sendFile = async function () {
+    if (enviando) return;
     const btn = document.getElementById('sendBtn');
     const lido = lerCodigoPaciente(document.getElementById('patientId').value);
     let patientId = lido.codigo || '';
@@ -516,17 +561,15 @@ window.sendFile = async function () {
         showStatus('Conexão com o banco de dados offline. Verifique a internet.', 'error');
         return;
     }
-    const { data: sessaoAtual } = await supabaseClient.auth.getSession();
-    if (!sessaoAtual.session) {
-        showStatus('Sua sessão expirou. Saia e entre de novo.', 'error');
-        return;
-    }
-
+    enviando = true;
     btn.disabled = true;
     btn.innerHTML = '<i class="ph ph-spinner-gap ph-spin"></i> Processando…';
     clearStatus();
 
     try {
+        const { data: sessaoAtual } = await supabaseClient.auth.getSession();
+        if (!sessaoAtual.session) throw new Error('Sua sessão expirou. Saia e entre de novo.');
+
         // ----- Exames laboratoriais: passo 2, o laboratório já conferiu -----
         if (category === 'Laboratoriais' && emConferencia) {
             if (!patientId) throw new Error('Digite o código do paciente.');
@@ -617,8 +660,11 @@ window.sendFile = async function () {
         setTimeout(() => clearStatus(), 5000);
 
     } catch (error) {
-        showStatus(error.message, 'error');
+        // Falha de rede do navegador vem em inglês ("Failed to fetch"): troca por uma frase clara.
+        const semRede = /failed to fetch|networkerror|load failed/i.test(error.message || '');
+        showStatus(semRede ? 'Sem conexão com o servidor. Verifique a internet e tente de novo.' : error.message, 'error');
     } finally {
+        enviando = false;
         btn.disabled = false;
         rotuloBotao();
     }
