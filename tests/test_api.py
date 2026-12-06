@@ -227,3 +227,38 @@ def test_laudo_link_nao_assina_caminho_estranho(supabase_falso, caminho):
     resposta = cliente.post("/api/laudo-link", json={"codigo": CODIGO, "exameId": "42"})
     assert resposta.status_code == 404
     assert len(chamadas) <= 1  # nunca chega a pedir a assinatura
+
+
+def test_recusa_cedo_corpo_grande_pelo_content_length():
+    resposta = cliente.post(
+        "/api/process-pdf",
+        content=b"x",
+        headers={"content-length": str(index.TAMANHO_MAXIMO * 2), "content-type": "application/pdf"},
+    )
+    assert resposta.status_code == 413
+
+
+def test_texto_comum_nao_vira_acesso_pacs():
+    resposta = enviar(pdf_de_texto("Paciente: Ana Pinheiro", "Protocolo de coleta padrão", "https://laboratorio.exemplo.com"))
+    assert all(d["tipo"] != "pacs" for d in resposta.json()["dadosClinicos"])
+
+
+def test_laudo_link_recusado_pelo_banco_da_404(supabase_falso, monkeypatch):
+    import urllib.error
+
+    def recusa(*_):
+        raise urllib.error.HTTPError("https://projeto.supabase.co", 400, "Bad Request", {}, None)
+
+    monkeypatch.setattr(index, "_supabase_post", recusa)
+    resposta = cliente.post("/api/laudo-link", json={"codigo": CODIGO, "exameId": "42"})
+    assert resposta.status_code == 404
+
+
+def test_laudo_link_conexao_caida_da_502(supabase_falso, monkeypatch):
+    def cai(*_):
+        raise ConnectionResetError("conexão caiu")
+
+    monkeypatch.setattr(index, "_supabase_post", cai)
+    resposta = cliente.post("/api/laudo-link", json={"codigo": CODIGO, "exameId": "42"})
+    assert resposta.status_code == 502
+    assert "caiu" not in resposta.text
