@@ -7,6 +7,7 @@
 Projeto do **PET Saúde Digital — UFSM**
 
 [![CI](https://github.com/pedrorodrigues48/MedCloud-PET-Saude-Digital-UFSM/actions/workflows/ci.yml/badge.svg)](https://github.com/pedrorodrigues48/MedCloud-PET-Saude-Digital-UFSM/actions/workflows/ci.yml)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
 [![Portal no ar](https://img.shields.io/badge/portal-no%20ar-2ea44f?logo=vercel)](https://med-cloud-pet-saude-digital-ufsm.vercel.app)
 
 [Acessar o portal](https://med-cloud-pet-saude-digital-ufsm.vercel.app) · [Como funciona](#-como-funciona) · [Para desenvolver](#-para-desenvolver)
@@ -148,5 +149,5 @@ logo depois do nome do exame, e nunca se for data, valor de referência ou parte
 ---
 
 <div align="center">
-<sub>Feito pela equipe do PET Saúde Digital — Universidade Federal de Santa Maria</sub>
+<sub>Feito pela equipe do PET Saúde Digital — Universidade Federal de Santa Maria · Licença <a href="LICENSE">MIT</a></sub>
 </div>
