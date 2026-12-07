@@ -7,6 +7,7 @@
 Projeto do **PET Saúde Digital — UFSM**
 
 [![CI](https://github.com/pedrorodrigues48/MedCloud-PET-Saude-Digital-UFSM/actions/workflows/ci.yml/badge.svg)](https://github.com/pedrorodrigues48/MedCloud-PET-Saude-Digital-UFSM/actions/workflows/ci.yml)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
 [![Portal no ar](https://img.shields.io/badge/portal-no%20ar-2ea44f?logo=vercel)](https://med-cloud-pet-saude-digital-ufsm.vercel.app)
 
 [Acessar o portal](https://med-cloud-pet-saude-digital-ufsm.vercel.app) · [Como funciona](#-como-funciona) · [Para desenvolver](#-para-desenvolver)
@@ -67,7 +68,7 @@ Detalhes em [docs/SEGURANCA-BANCO.md](docs/SEGURANCA-BANCO.md).
 - [x] Leitura de PDF confiável, com conferência humana
 - [x] Login de verdade para o laboratório
 - [x] Código secreto do paciente e PDFs privados
-- [ ] Nova versão do app para Android
+- [x] Nova versão do app para Android ([v2.0.0](https://github.com/pedrorodrigues48/MedCloud-PET-Saude-Digital-UFSM/releases/latest))
 - [ ] **QR code para o médico** ver os exames do paciente na consulta
 - [ ] Testes com laudos reais (anonimizados)
 
@@ -142,9 +143,11 @@ logo depois do nome do exame, e nunca se for data, valor de referência ou parte
 - [CONTRIBUTING.md](CONTRIBUTING.md): como contribuir (branches, commits, PRs)
 - [docs/AUDITORIA.md](docs/AUDITORIA.md): problemas encontrados e o que já foi resolvido
 - [docs/SEGURANCA-BANCO.md](docs/SEGURANCA-BANCO.md): segurança do banco, fase a fase
+- [docs/BACKUP-BANCO.md](docs/BACKUP-BANCO.md): backup semanal do banco
+- [SECURITY.md](SECURITY.md): como avisar uma falha de segurança
 
 ---
 
 <div align="center">
-<sub>Feito pela equipe do PET Saúde Digital — Universidade Federal de Santa Maria</sub>
+<sub>Feito pela equipe do PET Saúde Digital — Universidade Federal de Santa Maria · Licença <a href="LICENSE">MIT</a></sub>
 </div>
