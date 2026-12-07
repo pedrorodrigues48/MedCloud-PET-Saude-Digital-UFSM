@@ -37,7 +37,7 @@ import {
 } from '../lib/exames';
 import { guardarIdAntigo, IdentidadePaciente, obterOuCriarCodigo, trocarCodigo } from '../lib/paciente';
 import { cor, corCategoria, fonte } from '../lib/tema';
-import { restaurarBackupDoDrive, salvarBackupNoDrive } from '../services/driveService';
+import { restaurarBackupDoDrive, salvarBackupNoDrive } from '../lib/backupDrive';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({

@@ -1,7 +1,7 @@
 # Auditoria do MedCloud (16/11/2026)
 
 Revisão de todo o código do repositório (portal do laboratório + API de leitura de PDF).
-O app do paciente (React Native) **não está no repositório** e não foi revisado ainda.
+Na época, o app do paciente (React Native) ainda não estava no repositório. Ele entrou depois (D1) e foi revisado na passada de dezembro, mais abaixo.
 
 Ferramentas usadas: leitura manual, `ruff` (lint + regras de segurança), `bandit`, `pip-audit`
 (nenhuma vulnerabilidade conhecida nas dependências) e busca de segredos no histórico
