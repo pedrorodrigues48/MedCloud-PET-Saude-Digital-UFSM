@@ -1,6 +1,6 @@
 ## O que muda
 
-<!-- 1 a 3 frases. Se fecha uma issue, escreva "Fecha #N". -->
+<!-- 1 a 3 frases. Se fecha uma issue, escreva "Closes #N" (o GitHub só entende a palavra em inglês). -->
 
 ## Como testei
 
