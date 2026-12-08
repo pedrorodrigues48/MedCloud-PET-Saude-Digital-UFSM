@@ -25,14 +25,10 @@ export async function obterOuCriarCodigo(): Promise<IdentidadePaciente> {
   return { codigo, idAntigo };
 }
 
-/** Usado ao restaurar o backup do Google Drive em outro celular. */
+/** Usado quando a pessoa troca de celular e digita o código do aparelho antigo. */
 export async function trocarCodigo(codigoRestaurado: string): Promise<string> {
   const codigo = normalizarCodigo(codigoRestaurado);
-  if (!codigo) throw new Error('O backup tem um código de paciente inválido.');
+  if (!codigo) throw new Error('Código inválido. Confira se digitou os 28 caracteres.');
   await SecureStore.setItemAsync(CHAVE_CODIGO, codigo);
   return codigo;
-}
-
-export async function guardarIdAntigo(idAntigo: string): Promise<void> {
-  if (/^\d{5,10}$/.test(idAntigo)) await AsyncStorage.setItem(CHAVE_ID_ANTIGO, idAntigo);
 }

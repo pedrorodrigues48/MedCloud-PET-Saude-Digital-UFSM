@@ -99,6 +99,8 @@ resto depende de decisão da equipe ou de alguém com acesso ao painel do Supaba
 | R11 | Restauração do backup pode deixar código e lista desencontrados; backup do Drive acumula cópias do código | #31 |
 | R12 | Sem backup do banco | #32 (precisa dos segredos) |
 | R13 | CI sem checagem de tipos do app e sem permissões mínimas | #33 |
+| R21 | Backup do Google Drive no app (frágil, quebra quando a chave de assinatura muda). Troca de celular agora é digitando o código do aparelho antigo | #52 |
+| R24 | `app/index.tsx` grande demais: lógica de sincronização foi para `hooks/useExames.ts`, e filtros e histórico para arquivos próprios | #52 |
 
 ### Precisa de decisão ou de acesso ao painel
 
@@ -111,7 +113,5 @@ resto depende de decisão da equipe ou de alguém com acesso ao painel do Supaba
 | R18 | P1 | API de leitura (`/api/process-pdf`) sem login e sem limite de requisições. Login quebraria o botão "Ler valores do PDF" do app; o mais simples é um limite no Vercel Firewall | Vercel |
 | R19 | P1 | O sinal `<`/`>` (ex.: "PCR < 0,5") se perde: o banco descarta o campo `operador`. Exige mudar `medcloud.sem_senha_pacs` | Supabase |
 | R20 | P2 | Botão "Ler valores do PDF" no app grava valores sem conferência do laboratório. Remover, ou marcar "não conferido" | Equipe |
-| R21 | P2 | Remover o backup do Google Drive do app (hoje é o único jeito de trocar de celular: precisa de outra saída antes) | Equipe |
 | R22 | P2 | Proxy `/supabase/*` na Vercel junta todos os usuários num IP só (limite de login por IP vira um só) | Equipe |
 | R23 | P2 | Bordas dos campos com contraste abaixo de 3:1 (`--borda-campo`); corrigir escurece um pouco o visual | Equipe |
-| R24 | P2 | Dividir `app/index.tsx` (cerca de 500 linhas) em componentes, depois dos PRs #30 e #31 | Dev |
