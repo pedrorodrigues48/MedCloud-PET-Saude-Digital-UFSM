@@ -58,7 +58,11 @@ export default function TelaCompartilhar() {
   useEffect(() => {
     if (ativo && agora >= ativo.expiraEm) {
       setAtivo(null); // a tela não guarda o código depois que ele vence
-      atualizarHistorico();
+      // Acabou o tempo: o arquivo cifrado sai do servidor agora. Se falhar (sem internet ou app
+      // fechado), a próxima abertura, o próximo compartilhamento ou a limpeza diária apagam.
+      encerrarCompartilhamento(ativo.id)
+        .catch(() => undefined)
+        .finally(atualizarHistorico);
     }
   }, [agora, ativo, atualizarHistorico]);
 
