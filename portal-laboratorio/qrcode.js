@@ -1,6 +1,6 @@
 // Página de QR code: abre o site (e o download do app) direto pela câmera do celular.
 
-const LINK_APK = 'https://github.com/pedrorodrigues48/MedCloud-PET-Saude-Digital-UFSM/releases/latest/download/MedCloud.apk';
+const LINK_APK = 'https://github.com/pedrorodrigues48/medcloud-pet-saude-digital-ufsm/releases/latest/download/MedCloud.apk';
 
 function desenharQr(canvas, texto) {
     const qr = qrcode(0, 'M'); // 0 = tamanho automático; M = tolera 15% de dano na impressão
