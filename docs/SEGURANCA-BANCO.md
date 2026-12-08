@@ -60,7 +60,7 @@ S5 (senha do PACS no banco). Exige o app novo (versão 2.0.0).
 
 | # | Passo | O que quebra |
 | --- | --- | --- |
-| 0 | Conferir em **Authentication > Providers > Email** que *Allow new users to sign up* está **desligado** (quem está logado é tratado como laboratório). | Nada. |
+| 0 | Até rodar a fase 3 passo 1 (abaixo), deixar *Allow new users to sign up* **desligado** em **Authentication > Providers > Email**: antes dela, quem está logado é tratado como laboratório. | Nada. |
 | 1 | Rodar [`supabase/fase2_1_preparar.sql`](../supabase/fase2_1_preparar.sql). | Nada para o app antigo: ele continua lendo as linhas de ID antigo e abrindo os links públicos. Exames enviados para código novo já ficam escondidos da leitura pública, ninguém mais lista o bucket e usuário/senha do PACS dos exames antigos são apagados. O banco passa a recusar `paciente_id` que não seja código novo nem ID de 6 dígitos. |
 | 2 | Na Vercel, criar `SUPABASE_SECRET_KEY` (chave secreta `sb_secret_...` do projeto; nunca no repositório nem no app) e publicar o portal novo (merge deste PR). Testar `POST /api/laudo-link` (sem a chave ela responde 503). | Nada. O portal aceita o código novo e, durante a transição, ainda o ID antigo (com aviso). |
 | 3 | Gerar e distribuir o APK 2.0.0 (EAS) e trocar o link de download do portal. Pacientes atualizam. | Nada. O app novo funciona com o bucket público ou privado. |
@@ -74,7 +74,32 @@ Os três arquivos foram testados num Postgres local que imita o Supabase (papéi
 `authenticated`, `service_role`, schema `storage`), com `paciente_id` em `text`, `varchar` e `bigint`
 e `dados_estruturados` em `json` e `jsonb`, incluindo aplicar duas vezes e desfazer.
 
-## Fase 3: QR code do médico
+## Fase 3: contas de paciente e QR code do médico
+
+Decisão de 08/12/2026, com o idealizador do projeto: o paciente cria a própria conta no app e
+os exames são dele. Os exames chegam pelo laboratório (portal) e pelo próprio paciente (anexando
+PDFs que já tem). O médico vê os exames de um paciente por QR code ou código.
+
+### Passo 1: separar a conta do laboratório
+
+Antes de abrir o cadastro para pacientes, o banco precisa saber quem é laboratório. Hoje basta
+estar logado para enviar exame.
+
+| # | Passo | O que quebra |
+| --- | --- | --- |
+| 1 | Publicar o portal novo (merge do PR). Ele recusa entrar com conta que não é do laboratório. | Até o passo 2, ninguém entra no portal (a marca ainda não existe). Fazer o passo 2 logo depois. |
+| 2 | Trocar o e-mail de exemplo em [`supabase/fase3_1_papel_laboratorio.sql`](../supabase/fase3_1_papel_laboratorio.sql) pelos e-mails do laboratório e rodar no SQL Editor. Sair e entrar de novo no portal. | Nada para o laboratório. Conta sem a marca não envia mais exame nem PDF. |
+| 3 | Só depois disso: ligar *Allow new users to sign up*. | Nada. |
+
+Para desfazer: [`supabase/fase3_1_desfazer.sql`](../supabase/fase3_1_desfazer.sql).
+Conta nova do laboratório: convidar em **Authentication > Users > Invite** e rodar de novo o
+passo 2 com o e-mail dela.
+
+### Passo 2 em diante (a fazer)
+
+Conta do paciente no app, ligar o código antigo à conta, paciente anexar os próprios PDFs.
+
+### QR code do médico
 
 Com a fase 2 pronta, o app gera um QR com um código temporário (ex.: 30 minutos).
 O médico abre uma página só de leitura, e cada acesso fica registrado (LGPD).
