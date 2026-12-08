@@ -30,7 +30,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 log = logging.getLogger("medcloud")
@@ -251,6 +251,15 @@ def _data(texto) -> datetime | None:
     return data if data.tzinfo else data.replace(tzinfo=timezone.utc)
 
 
+def _vencer_e_apagar(sb: Supabase) -> None:
+    """Apaga já os compartilhamentos vencidos e os arquivos deles, sem esperar a limpeza diária."""
+    try:
+        _rpc(sb, "limpar_expirados", {})
+    except Exception:  # noqa: BLE001
+        log.exception("Falha ao vencer compartilhamentos antigos")
+    _esvaziar_fila(sb)
+
+
 def _esvaziar_fila(sb: Supabase) -> None:
     """Um lote da fila, sem atrapalhar a resposta (o que sobrar, a limpeza diária apaga)."""
     try:
@@ -336,12 +345,7 @@ def criar_compartilhamento(pedido_: PedidoBusca, authorization: str | None = Hea
             raise ValueError("resposta sem url de envio")
     except Exception as erro:  # noqa: BLE001
         raise _traduzir_erro(erro, "criar o compartilhamento") from None
-    # Aproveita para vencer e apagar pacotes velhos sem esperar a limpeza diária.
-    try:
-        _rpc(sb, "limpar_expirados", {})
-    except Exception:  # noqa: BLE001
-        log.exception("Falha ao vencer compartilhamentos antigos")
-    _esvaziar_fila(sb)
+    _vencer_e_apagar(sb)
     return {"id": linha["id"], "envio": _link_completo(sb, link), "expiraEm": linha["expira_em"]}
 
 
@@ -382,7 +386,7 @@ def _origem(request: Request, sb: Supabase) -> str:
 
 
 @router.post("/api/compartilhamento/abrir")
-def abrir_compartilhamento(pedido_: PedidoBusca, request: Request):
+def abrir_compartilhamento(pedido_: PedidoBusca, request: Request, depois: BackgroundTasks):
     """Página do médico: link de 60 segundos para o arquivo cifrado, se o código vale."""
     sb = Supabase()
     try:
@@ -396,6 +400,8 @@ def abrir_compartilhamento(pedido_: PedidoBusca, request: Request):
         url = _assinar_leitura(sb, "compartilhamentos", linha["caminho"], VALIDADE_LEITURA)
     except Exception as erro:  # noqa: BLE001
         raise _traduzir_erro(erro, "abrir o compartilhamento") from None
+    # Depois de responder ao médico: o que já venceu (deste ou de outros pacientes) sai do storage agora.
+    depois.add_task(_vencer_e_apagar, sb)
     return {"url": url, "expiraEm": linha["expira_em"]}
 
 
