@@ -63,8 +63,10 @@ function clearStatus() {
 // Login com Supabase Auth
 //
 // Cada pessoa do laboratório tem e-mail e senha próprios, criados no painel do
-// Supabase (Authentication > Users > Invite). As regras do banco só deixam
-// usuário logado enviar exames, então o login aqui é a proteção de verdade.
+// Supabase (Authentication > Users > Invite) e marcados com papel "laboratorio"
+// (ver supabase/fase3_1_papel_laboratorio.sql). Pacientes também têm conta, criada
+// pelo app; as regras do banco só deixam enviar exame quem tem o papel. A checagem
+// abaixo só evita que um paciente veja um painel que não funcionaria para ele.
 // ---------------------------------------------------------------------------
 
 function trocarTela(mostrar) {
@@ -85,6 +87,26 @@ function avisoLogin(texto, tipo = 'error') {
     el.textContent = texto;
     el.className = texto ? `aviso-login aviso-${tipo}` : 'aviso-login';
     el.style.display = texto ? 'block' : 'none';
+}
+
+function ehLaboratorio(sessao) {
+    return sessao?.user?.app_metadata?.papel === 'laboratorio';
+}
+
+// Abre o painel só para conta do laboratório. Conta de paciente sai e volta ao login.
+async function entrarNoPainel(sessao) {
+    if (!ehLaboratorio(sessao)) {
+        try {
+            await supabaseClient.auth.signOut();
+        } catch {
+            // Sem internet: o SDK apaga a sessão local mesmo assim.
+        }
+        trocarTela('loginScreen');
+        avisoLogin('Este portal é só para o laboratório. Pacientes veem seus exames pelo app MedCloud.');
+        return;
+    }
+    mostrarUsuario(sessao);
+    trocarTela('dashboardScreen');
 }
 
 function mostrarUsuario(sessao) {
@@ -115,8 +137,7 @@ window.fazerLogin = async function () {
             return;
         }
         document.getElementById('passLogin').value = '';
-        mostrarUsuario(data.session);
-        trocarTela('dashboardScreen');
+        await entrarNoPainel(data.session);
     } finally {
         btn.disabled = false;
     }
@@ -176,8 +197,7 @@ window.salvarNovaSenha = async function () {
         aviso.style.display = 'none';
         history.replaceState(null, '', window.location.pathname); // limpa o token da barra de endereço
         const { data } = await supabaseClient.auth.getSession();
-        mostrarUsuario(data.session);
-        trocarTela('dashboardScreen');
+        await entrarNoPainel(data.session);
     } catch {
         aviso.textContent = 'Sem conexão com o servidor. Verifique a internet e tente de novo.';
     } finally {
@@ -220,8 +240,7 @@ async function iniciarSessao() {
     if (data.session && VEIO_DE_LINK) {
         trocarTela('senhaScreen');
     } else if (data.session) {
-        mostrarUsuario(data.session);
-        trocarTela('dashboardScreen');
+        await entrarNoPainel(data.session);
     } else if (LINK_COM_ERRO) {
         avisoLogin('O link expirou ou já foi usado. Peça um novo em "Esqueci minha senha".');
     }

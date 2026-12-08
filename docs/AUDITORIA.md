@@ -107,7 +107,7 @@ resto depende de decisão da equipe ou de alguém com acesso ao painel do Supaba
 | ID | Prioridade | O que fazer | Quem |
 | --- | --- | --- | --- |
 | R14 | P0 | Rodar `supabase/fase2_2_fechar.sql`: até lá, exames com ID antigo de 6 dígitos podem ser lidos por qualquer pessoa (e os PDFs antigos são públicos) | Supabase |
-| R15 | P0 | Cadastro aberto no Supabase (**Allow new users to sign up** ligado): qualquer pessoa cria conta e envia exame. **Decisão de 02/12/2026: fica aberto por enquanto**, até definir quem mantém o projeto. Até lá, usar só laudos de teste. Opções para depois: uma conta institucional do laboratório com o cadastro desligado, ou cadastro aberto com aprovação no painel | Equipe |
+| R15 | P0 | Cadastro aberto no Supabase (**Allow new users to sign up** ligado): qualquer pessoa cria conta e envia exame. Decisão de 08/12/2026: o cadastro fica aberto, para pacientes. Só conta marcada como laboratório envia exame (`supabase/fase3_1_papel_laboratorio.sql`, ver `docs/SEGURANCA-BANCO.md`, fase 3). Enquanto esse SQL não rodar, qualquer conta logada envia exame: o cadastro fica desligado até lá | Equipe |
 | R16 | P1 | Aviso de privacidade (LGPD) no app e no portal: quem é o controlador, finalidade, onde os dados ficam (EUA), por quanto tempo, direitos do titular e contato | Equipe + orientação |
 | R17 | P1 | Banco em `us-east-1` (EUA). Para dado sensível, o ideal é `sa-east-1` (São Paulo); exige projeto novo e migração | Equipe |
 | R18 | P1 | API de leitura (`/api/process-pdf`) sem login e sem limite de requisições. Login quebraria o botão "Ler valores do PDF" do app; o mais simples é um limite no Vercel Firewall | Vercel |

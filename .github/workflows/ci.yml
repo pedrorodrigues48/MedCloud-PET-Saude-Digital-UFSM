@@ -63,6 +63,26 @@ jobs:
       - name: Lint (ESLint)
         run: npm run lint
 
+  banco:
+    name: Regras do banco (Postgres que imita o Supabase)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: teste
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Aplicar as fases e testar
+        env:
+          PGPASSWORD: teste
+          PSQL: psql -h localhost -U postgres
+        run: bash supabase/testes/rodar.sh
+
   segredos:
     name: Procurar segredos vazados
     permissions:
