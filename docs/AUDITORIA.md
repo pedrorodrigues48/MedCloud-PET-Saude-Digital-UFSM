@@ -9,7 +9,7 @@ Ferramentas usadas: leitura manual, `ruff` (lint + regras de segurança), `bandi
 
 Prioridade: **P0** = corrigir antes de qualquer coisa, **P1** = logo depois, **P2** = quando der.
 
-## Situação (atualizado em 01/12/2026, fase 2)
+## Situação (atualizado em 08/12/2026, fase 3)
 
 | Situação | Itens |
 | --- | --- |
@@ -18,7 +18,8 @@ Prioridade: **P0** = corrigir antes de qualquer coisa, **P1** = logo depois, **P
 | Pronto para aplicar | S2, S10 e o fim de alterar/apagar PDF por qualquer pessoa (ver [SEGURANCA-BANCO.md](SEGURANCA-BANCO.md), fase 1) |
 | Pronto para aplicar (fase 2) | S1, S4, S5 (ver [SEGURANCA-BANCO.md](SEGURANCA-BANCO.md), fase 2; exige o app 2.0.0) |
 | Resolvido (app no repositório) | D1 |
-| Aberto | S13, D4, D5, D8, D9 |
+| Pronto para aplicar (fase 3) | S13 (aviso de privacidade, prazos e registros; ver [SEGURANCA-BANCO.md](SEGURANCA-BANCO.md), ordem da fase 3) |
+| Aberto | D4, D5, D8, D9 |
 
 ## Segurança
 
@@ -36,7 +37,7 @@ Prioridade: **P0** = corrigir antes de qualquer coisa, **P1** = logo depois, **P
 | S10 | P1 | Arquivo enviado não é validado no servidor (só `accept=".pdf"` no navegador). | `app.js`, Supabase Storage |
 | S11 | P2 | Erros internos devolvidos ao usuário (`{"error": str(e)}`) e status 200 em caso de erro. | `api/index.py` |
 | S12 | P2 | APK baixado do repositório de outra pessoa (`tiaginhoeumesmo-oss`). Se mudar, os usuários baixam outra coisa. | `index.html` |
-| S13 | P2 | LGPD: dados de saúde sem termo de consentimento, sem registro de quem acessou e sem prazo de guarda. | Projeto todo |
+| S13 | P2 | LGPD: dados de saúde sem termo de consentimento, sem registro de quem acessou e sem prazo de guarda. **Fase 3:** aviso de privacidade (tela no app e página no portal), consentimento marcado ao criar a conta no app e guardado com a versão do aviso, registro de abertura de laudo e de compartilhamento (180 dias) e prazos de guarda no servidor (30 dias na caixa para quem tem conta, compartilhamento apagado quando o tempo do médico acaba). Falta revisão jurídica e o contato do projeto. | Projeto todo |
 
 ## Valores errados no exame ("inventa número")
 
@@ -107,8 +108,8 @@ resto depende de decisão da equipe ou de alguém com acesso ao painel do Supaba
 | ID | Prioridade | O que fazer | Quem |
 | --- | --- | --- | --- |
 | R14 | P0 | Rodar `supabase/fase2_2_fechar.sql`: até lá, exames com ID antigo de 6 dígitos podem ser lidos por qualquer pessoa (e os PDFs antigos são públicos) | Supabase |
-| R15 | P0 | Cadastro aberto no Supabase (**Allow new users to sign up** ligado): qualquer pessoa cria conta e envia exame. Decisão de 08/12/2026: o cadastro fica aberto, para pacientes. Só conta marcada como laboratório envia exame (`supabase/fase3_1_papel_laboratorio.sql`, ver `docs/SEGURANCA-BANCO.md`, fase 3). Enquanto esse SQL não rodar, qualquer conta logada envia exame: o cadastro fica desligado até lá | Equipe |
-| R16 | P1 | Aviso de privacidade (LGPD) no app e no portal: quem é o controlador, finalidade, onde os dados ficam (EUA), por quanto tempo, direitos do titular e contato | Equipe + orientação |
+| R15 | P0 | Cadastro aberto no Supabase (**Allow new users to sign up** ligado): qualquer pessoa cria conta e envia exame. Decisão de 08/12/2026: o cadastro fica aberto, para pacientes. Só conta marcada como laboratório envia exame (`supabase/fase3_1_papel_laboratorio.sql`, ver `docs/SEGURANCA-BANCO.md`, fase 3). Enquanto esse SQL não rodar, qualquer conta logada envia exame: o cadastro fica desligado até lá. Pronto para aplicar: passo 9 da ordem da fase 3 em `docs/SEGURANCA-BANCO.md` | Equipe |
+| R16 | P1 | Aviso de privacidade (LGPD) no app e no portal: quem é o controlador, finalidade, onde os dados ficam (EUA), por quanto tempo, direitos do titular e contato. Escrito: tela "Privacidade" no app (`app-paciente/lib/privacidade.ts`), `portal-laboratorio/privacidade.html`, link no portal e na página do médico. Falta: o e-mail de contato e a revisão da orientação/assessoria jurídica da UFSM (base legal e transferência internacional) | Equipe + orientação |
 | R17 | P1 | Banco em `us-east-1` (EUA). Para dado sensível, o ideal é `sa-east-1` (São Paulo); exige projeto novo e migração | Equipe |
 | R18 | P1 | API de leitura (`/api/process-pdf`) sem login e sem limite de requisições. Login quebraria o botão "Ler valores do PDF" do app; o mais simples é um limite no Vercel Firewall | Vercel |
 | R19 | P1 | O sinal `<`/`>` (ex.: "PCR < 0,5") se perde: o banco descarta o campo `operador`. Exige mudar `medcloud.sem_senha_pacs` | Supabase |

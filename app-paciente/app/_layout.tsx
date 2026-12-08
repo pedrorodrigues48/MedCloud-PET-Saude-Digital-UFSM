@@ -29,6 +29,8 @@ function Telas() {
         </Stack.Protected>
         {/* Aberta pelo link do e-mail; entra pelo código do link, então vale logado ou não. */}
         <Stack.Screen name="nova-senha" />
+        {/* Aviso de privacidade: aberto antes de criar a conta e depois, no perfil. */}
+        <Stack.Screen name="privacidade" />
       </Stack>
     </ProvedorExames>
   );

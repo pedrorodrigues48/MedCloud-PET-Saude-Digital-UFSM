@@ -23,8 +23,11 @@ num só lugar:
 
 - **No laboratório:** a equipe envia o PDF do laudo pelo portal. O sistema lê os valores (glicose,
   hemoglobina, colesterol…) e mostra tudo para a equipe **conferir antes de enviar**.
-- **No celular do paciente:** os exames chegam organizados, com o laudo original sempre à mão.
-- **Com privacidade:** cada paciente tem um código secreto que só ele tem. Ninguém vê os exames de outra pessoa.
+- **No celular do paciente:** o paciente cria a conta no app e os exames chegam organizados, com o laudo
+  original sempre à mão. Ele também pode anexar PDFs que já tem.
+- **Na consulta:** o paciente mostra um QR code e o médico vê os exames escolhidos por 30 minutos, sem login.
+- **Com privacidade:** os exames ficam no celular do paciente (e no Google Drive dele, se fizer backup).
+  O servidor só os segura até o app baixar.
 
 <div align="center">
   <img src="docs/img/login.jpg" alt="Tela de entrada do portal do laboratório" width="380">
@@ -44,7 +47,9 @@ flowchart LR
 2. O laboratório envia o **PDF do laudo** e informa esse código.
 3. O portal lê os valores e mostra cada um **ao lado da linha original do laudo**. A equipe corrige o que
    precisar e confirma.
-4. O exame aparece no **app do paciente**. O PDF abre por um link que vale só alguns minutos.
+4. O exame aparece no **app do paciente**, que baixa o PDF e guarda no celular. Aí o servidor apaga a cópia dele.
+5. Na consulta, o paciente toca em **Mostrar ao médico**: o app cifra os exames escolhidos e mostra um QR code.
+   O médico abre em `/medico.html` e vê os exames por até 30 minutos.
 
 <div align="center">
   <img src="docs/img/conferencia.jpg" alt="Tela de conferência: cada valor lido ao lado da linha original do laudo" width="720">
@@ -55,13 +60,15 @@ flowchart LR
 
 Os dados são de saúde, então o cuidado é redobrado:
 
-- Só a equipe do laboratório, com login, consegue enviar exames.
-- O paciente é identificado por um código secreto longo, impossível de adivinhar.
+- Só contas marcadas como laboratório enviam exames. O paciente tem a própria conta, que só vê o que é dele.
+- O servidor não guarda exames: segura cada um até o app baixar (no máximo 30 dias) e depois apaga.
+- O que vai para o médico é cifrado no celular; o servidor não consegue abrir. Vale 30 minutos.
 - Os PDFs ficam privados. O link para abrir vale poucos minutos.
 - Senhas de sistemas de imagem (PACS) não ficam guardadas.
 - Testes automáticos e busca por senhas vazadas rodam a cada mudança no código.
 
-Detalhes em [docs/SEGURANCA-BANCO.md](docs/SEGURANCA-BANCO.md).
+Aviso de privacidade (LGPD): [portal-laboratorio/privacidade.html](portal-laboratorio/privacidade.html), também
+dentro do app. Detalhes técnicos em [docs/SEGURANCA-BANCO.md](docs/SEGURANCA-BANCO.md).
 
 ## 🗺️ Próximos passos
 
@@ -69,7 +76,10 @@ Detalhes em [docs/SEGURANCA-BANCO.md](docs/SEGURANCA-BANCO.md).
 - [x] Login de verdade para o laboratório
 - [x] Código secreto do paciente e PDFs privados
 - [x] Nova versão do app para Android ([v2.0.0](https://github.com/pedrorodrigues48/medcloud-pet-saude-digital-ufsm/releases/latest))
-- [ ] **QR code para o médico** ver os exames do paciente na consulta
+- [x] Conta do paciente, exames só no celular e backup no Google Drive (fase 3, falta aplicar em produção)
+- [x] **QR code para o médico** ver os exames do paciente na consulta (fase 3)
+- [ ] Revisão jurídica do aviso de privacidade e contato do projeto
+- [ ] Versão para iPhone
 - [ ] Testes com laudos reais (anonimizados)
 
 ---
@@ -122,6 +132,7 @@ Mais detalhes em [app-paciente/README.md](app-paciente/README.md).
 ```bash
 pytest -q
 ruff check .
+cd app-paciente && npm ci && node --experimental-strip-types --test "../tests/app/*.test.mjs"
 ```
 
 Os PDFs de teste são gerados pelos próprios testes. **Nunca** suba laudo real para o repositório.

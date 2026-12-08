@@ -1,12 +1,14 @@
-import { useLocalSearchParams } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import Botao from '../components/Botao';
 import Cabecalho from '../components/Cabecalho';
 import Campo from '../components/Campo';
 import { useConta } from '../hooks/useConta';
 import { criarConta, emailValido, entrar, entrarPeloLink, pedirNovaSenha, problemaDaSenha } from '../lib/conta';
+import { VERSAO_PRIVACIDADE } from '../lib/privacidade';
 import { cor, fonte, raio } from '../lib/tema';
 
 type Modo = 'entrar' | 'criar' | 'esqueci';
@@ -26,6 +28,7 @@ export default function TelaEntrar() {
   const [repetida, setRepetida] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [aviso, setAviso] = useState('');
+  const [aceitou, setAceitou] = useState(false);
 
   // Link de confirmação do e-mail: entra direto.
   const linkUsado = useRef('');
@@ -43,6 +46,7 @@ export default function TelaEntrar() {
     setSenha('');
     setRepetida('');
     setAviso('');
+    setAceitou(false);
   };
 
   const enviar = async () => {
@@ -58,7 +62,8 @@ export default function TelaEntrar() {
         const problema = problemaDaSenha(senha);
         if (problema) return setAviso(problema);
         if (senha !== repetida) return setAviso('As duas senhas não são iguais.');
-        const jaEntrou = await criarConta(email, senha);
+        if (!aceitou) return setAviso('Para criar a conta, marque que leu e aceita o aviso de privacidade.');
+        const jaEntrou = await criarConta(email, senha, VERSAO_PRIVACIDADE);
         if (!jaEntrou) {
           Alert.alert('Confirme seu e-mail', 'Enviamos um link. Abra o e-mail NESTE celular para ativar a conta.');
           trocarModo('entrar');
@@ -119,6 +124,34 @@ export default function TelaEntrar() {
               />
             ) : null}
 
+            {modo === 'criar' ? (
+              <View style={styles.caixa}>
+                <Text style={styles.caixaTitulo}>Antes de criar</Text>
+                <Text style={styles.caixaTexto}>
+                  O servidor só guarda seus exames até o app baixá-los. Depois disso eles ficam apenas neste celular e no
+                  backup do seu Google Drive. Se perder o celular sem backup, peça uma nova cópia ao laboratório.
+                </Text>
+                <Botao
+                  titulo="Ler o aviso de privacidade"
+                  tipo="link"
+                  onPress={() => router.push('/privacidade')}
+                  estilo={styles.lerAviso}
+                />
+                <Pressable
+                  onPress={() => setAceitou((v) => !v)}
+                  style={({ pressed }) => [styles.aceite, pressed && { opacity: 0.7 }]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: aceitou }}
+                >
+                  <Feather name={aceitou ? 'check-square' : 'square'} size={22} color={cor.alertaTinta} />
+                  <Text style={[styles.caixaTexto, styles.aceiteTexto]}>
+                    Li o aviso de privacidade e aceito que o MedCloud trate os meus dados de saúde como ele descreve.
+                    Posso retirar o consentimento apagando a conta.
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             {aviso ? (
               <Text style={styles.erro} accessibilityLiveRegion="polite">
                 {aviso}
@@ -137,16 +170,6 @@ export default function TelaEntrar() {
               {modo !== 'criar' ? <Botao titulo="Criar conta" tipo="link" onPress={() => trocarModo('criar')} /> : null}
               {modo !== 'esqueci' ? <Botao titulo="Esqueci a senha" tipo="link" onPress={() => trocarModo('esqueci')} /> : null}
             </View>
-
-            {modo === 'criar' ? (
-              <View style={styles.caixa}>
-                <Text style={styles.caixaTitulo}>Antes de criar</Text>
-                <Text style={styles.caixaTexto}>
-                  O servidor só guarda seus exames até o app baixá-los. Depois disso eles ficam apenas neste celular e no
-                  backup do seu Google Drive. Se perder o celular sem backup, peça uma nova cópia ao laboratório.
-                </Text>
-              </View>
-            ) : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -163,4 +186,7 @@ const styles = StyleSheet.create({
   caixa: { marginTop: 20, padding: 14, borderRadius: raio, backgroundColor: cor.alertaFundo },
   caixaTitulo: { fontFamily: fonte.forte, fontSize: 15, color: cor.alertaTinta },
   caixaTexto: { fontFamily: fonte.regular, fontSize: 14, lineHeight: 20, color: cor.alertaTinta, marginTop: 4 },
+  lerAviso: { alignSelf: 'flex-start', marginTop: 4 },
+  aceite: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 6, paddingVertical: 4 },
+  aceiteTexto: { flex: 1, marginTop: 0 },
 });

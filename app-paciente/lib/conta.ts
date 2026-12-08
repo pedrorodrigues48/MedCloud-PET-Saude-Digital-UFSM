@@ -44,11 +44,18 @@ export async function entrar(email: string, senha: string): Promise<void> {
 }
 
 /** Devolve true se a conta já entrou; false se falta confirmar o e-mail. */
-export async function criarConta(email: string, senha: string): Promise<boolean> {
+/**
+ * Cria a conta. `versaoDoAviso` é a versão do aviso de privacidade que a pessoa marcou que leu e
+ * aceitou: fica nos dados do login (auth.users), como registro do consentimento (LGPD, art. 8º).
+ */
+export async function criarConta(email: string, senha: string, versaoDoAviso: string): Promise<boolean> {
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
     password: senha,
-    options: { emailRedirectTo: LINK_CONFIRMADO },
+    options: {
+      emailRedirectTo: LINK_CONFIRMADO,
+      data: { aviso_privacidade: versaoDoAviso, consentiu_em: new Date().toISOString() },
+    },
   });
   if (error) throw traduzir(error, 'Não foi possível criar a conta agora. Tente de novo.');
   return Boolean(data.session);
