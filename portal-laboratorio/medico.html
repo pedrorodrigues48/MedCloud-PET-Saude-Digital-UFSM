@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Exames compartilhados | MedCloud</title>
+    <meta name="theme-color" content="#0f3b2e">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="medico.css">
+    <link rel="stylesheet" href="vendor/phosphor/regular-2.1.2.css">
+    <!-- Só para ler QR pela webcam quando o navegador não tem leitor próprio (ver vendor/README.md). -->
+    <script src="vendor/jsqr-1.4.0.js" defer></script>
+    <script src="medico.js" defer></script>
+</head>
+
+<body>
+    <main class="medico">
+        <p class="marca" translate="no"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M8 3h11l6 6v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M19 3v6h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><rect x="10" y="14" width="11" height="2.6" rx="1.3" fill="#8f7cc7"/><rect x="10" y="19" width="8" height="2.6" rx="1.3" fill="#4a8fd1"/><rect x="10" y="24" width="10" height="2.6" rx="1.3" fill="#e3b23c"/></svg>Med<b>Cloud</b> <span>Médico</span></p>
+
+        <!-- 1. Pedir o código -->
+        <section id="telaCodigo">
+            <h1 tabindex="-1">Exames compartilhados pelo paciente</h1>
+            <p class="subtitle">O paciente mostra um QR code ou um código no app MedCloud. Os exames ficam abertos por até 30 minutos e somem desta página depois.</p>
+
+            <form id="formCodigo" novalidate autocomplete="off">
+                <div class="form-group">
+                    <label for="campoCodigo">Código do paciente</label>
+                    <input type="text" id="campoCodigo" class="campo-codigo" placeholder="XXXX-XXXX-XXXX-XXXX"
+                        maxlength="24" autocapitalize="characters" autocorrect="off" spellcheck="false"
+                        autocomplete="off" inputmode="text" aria-describedby="avisoCodigo">
+                </div>
+                <p id="avisoCodigo" class="aviso-login" role="alert" hidden></p>
+                <button type="submit" id="btnAbrir"><i class="ph ph-lock-key-open" aria-hidden="true"></i> Abrir exames</button>
+            </form>
+
+            <button type="button" id="btnCamera" class="btn-secundario btn-camera"><i class="ph ph-qr-code" aria-hidden="true"></i> Ler o QR code com a câmera</button>
+
+            <div id="areaCamera" class="area-camera" hidden>
+                <video id="video" playsinline muted aria-label="Imagem da câmera"></video>
+                <p class="dica-camera">Aponte para o QR code na tela do celular do paciente.</p>
+                <button type="button" id="btnFecharCamera" class="btn-secundario">Fechar a câmera</button>
+            </div>
+        </section>
+
+        <!-- 2. Exames abertos -->
+        <section id="telaExames" hidden>
+            <div class="faixa-tempo" role="status">
+                <i class="ph ph-timer" aria-hidden="true"></i>
+                <span>Disponível por mais <strong id="tempoRestante">--:--</strong>. Depois disso, esta página apaga os exames.</span>
+            </div>
+            <h1 tabindex="-1" id="tituloExames">Exames</h1>
+            <p class="subtitle" id="resumoExames"></p>
+            <ol id="listaExames" class="lista-exames"></ol>
+            <p class="nota-medico">Somente leitura. Nada fica salvo neste navegador. Se precisar guardar um laudo, peça ao paciente.</p>
+            <button type="button" id="btnFechar" class="btn-secundario"><i class="ph ph-x" aria-hidden="true"></i> Fechar agora</button>
+        </section>
+
+        <!-- 3. Fim -->
+        <section id="telaFim" hidden>
+            <h1 tabindex="-1">Os exames foram fechados</h1>
+            <p class="subtitle" id="motivoFim">O tempo acabou. Para ver de novo, peça ao paciente um novo código.</p>
+            <button type="button" id="btnOutro">Abrir outro código</button>
+        </section>
+    </main>
+</body>
+
+</html>
