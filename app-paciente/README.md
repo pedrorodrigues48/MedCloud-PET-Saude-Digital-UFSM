@@ -3,22 +3,26 @@
 Aplicativo móvel (React Native + Expo, SDK 54) em que o paciente recebe e guarda os laudos enviados pelo
 laboratório através do [portal do laboratório](../portal-laboratorio/).
 
-- Ao abrir pela primeira vez, o app gera um **código do paciente** secreto de 28 caracteres
-  (base32 Crockford, 140 bits) e o guarda no armazenamento seguro do aparelho (`expo-secure-store`).
+- O paciente cria uma **conta** (e-mail e senha, Supabase Auth). A conta guarda o **código do paciente**
+  (28 caracteres, base32 Crockford, 140 bits): entrar num celular novo traz o código de volta.
+  Na primeira entrada, a conta fica com o código que o celular já tinha (quem usava o app 2.0.0 não perde nada).
 - O paciente mostra o QR code (ou o código) no laboratório. O banco guarda só o hash do código.
-- O app busca os exames pela função `exames_do_paciente(codigo)` do Supabase: sem o código, não vê nada.
-  Sem Realtime: o app atualiza ao abrir, ao voltar para a tela, a cada minuto e ao puxar a lista.
-- O PDF abre por um link assinado de 5 minutos, pedido à API do portal (`/api/laudo-link`), e fica salvo no aparelho.
-- "Remover" só tira o exame deste celular; ele continua guardado no laboratório.
-- Para trocar de celular, o paciente digita no aparelho novo o código do antigo (em **Meu código**).
-  **Sem o código, o paciente perde o acesso aos exames do servidor**: por isso o app oferece guardar uma cópia.
+- **Caixa de exames:** o app baixa o que o laboratório enviou (`meus_exames_pendentes` + `/api/caixa/laudo-link`),
+  guarda no celular e confirma (`/api/caixa/confirmar`). Depois da confirmação o servidor apaga a linha e o PDF.
+  Sem Realtime: o app olha a caixa ao abrir, ao voltar para a tela, a cada minuto e ao puxar a lista.
+- **Os exames ficam só no celular e no backup do Google Drive da pessoa** (pasta escondida do app, escopo
+  `drive.appdata`). O app avisa quando há exame sem backup e explica o que fazer se perder o celular.
+- **PDFs próprios:** a pessoa pode anexar PDFs; eles nunca vão para o servidor.
+- **Mostrar ao médico:** o app cifra os exames escolhidos (AES-256-GCM, chave tirada de um código curto de
+  16 caracteres) e envia só o arquivo cifrado. O médico lê o QR ou digita o código na página
+  `medico.html` do portal e vê os exames por 30 minutos, sem conta. Formato em
+  [docs/SEGURANCA-BANCO.md](../docs/SEGURANCA-BANCO.md).
 - Exames laboratoriais mostram os valores conferidos pelo laboratório e um gráfico de evolução.
-- O ID antigo de 6 dígitos (versão 1.x) continua aparecendo, só para religar exames antigos
-  (ver [docs/SEGURANCA-BANCO.md](../docs/SEGURANCA-BANCO.md)).
 
 ## Como rodar
 
-Pré-requisitos: Node.js 20+ e o app Expo Go no celular (ou um emulador).
+Pré-requisitos: Node.js 20+ e um emulador ou celular Android. O login do Google (backup no Drive) é
+módulo nativo: não roda no Expo Go, só num build de desenvolvimento (`npx expo run:android`) ou no APK.
 
 ```bash
 cd app-paciente
@@ -37,6 +41,21 @@ npx expo start
 
 Variáveis `EXPO_PUBLIC_*` são embutidas no aplicativo e, portanto, públicas.
 **Nunca** use a chave secreta (`sb_secret_...` / `service_role`) no app.
+
+## Configuração fora do código (uma vez)
+
+**Supabase** (Authentication > URL Configuration > Redirect URLs): adicionar
+`prontuariodigital://nova-senha` e `prontuariodigital://entrar`. Os links de e-mail (nova senha e
+confirmação) abrem o app nessas telas; precisam ser abertos no mesmo celular que pediu.
+
+**Google Cloud** (para o backup no Drive):
+
+1. No projeto do Google Cloud, ativar a **Google Drive API**.
+2. Tela de consentimento OAuth: incluir o escopo `.../auth/drive.appdata`.
+3. Criar um **ID do cliente OAuth do tipo Android** com o pacote `com.troapps.apppacientelaudo` e o
+   **SHA-1 da chave de assinatura do EAS** (`npx eas-cli@latest credentials` > Android > mostra o SHA-1).
+   Para builds de desenvolvimento, criar outro com o SHA-1 da chave de debug.
+4. Nada disso vai no código: o Android acha o cliente pelo pacote + SHA-1.
 
 ## Gerar o APK (EAS Build)
 

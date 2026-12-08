@@ -8,6 +8,32 @@ import {
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
+import { ProvedorConta, useConta } from '../hooks/useConta';
+import { ProvedorExames } from '../hooks/useExames';
+
+function Telas() {
+  const { iniciando, sessao, identidade } = useConta();
+  if (iniciando) return null;
+  const logado = Boolean(sessao);
+
+  return (
+    <ProvedorExames codigo={identidade?.codigo ?? null}>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={logado}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="perfil" />
+          <Stack.Screen name="compartilhar" />
+        </Stack.Protected>
+        <Stack.Protected guard={!logado}>
+          <Stack.Screen name="entrar" />
+        </Stack.Protected>
+        {/* Aberta pelo link do e-mail; entra pelo código do link, então vale logado ou não. */}
+        <Stack.Screen name="nova-senha" />
+      </Stack>
+    </ProvedorExames>
+  );
+}
+
 export default function RootLayout() {
   // Mesma fonte do portal do laboratório (IBM Plex). Se falhar, segue com a fonte do sistema.
   const [carregou, erro] = useFonts({
@@ -21,11 +47,9 @@ export default function RootLayout() {
   if (!carregou && !erro) return null;
 
   return (
-    <>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-      </Stack>
+    <ProvedorConta>
+      <Telas />
       <StatusBar style="light" />
-    </>
+    </ProvedorConta>
   );
 }

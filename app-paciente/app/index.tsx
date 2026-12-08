@@ -1,4 +1,5 @@
 import { Feather } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import React, { useState } from 'react';
 import {
@@ -16,22 +17,25 @@ import {
   View,
 } from 'react-native';
 
+import Botao from '../components/Botao';
 import CartaoExame from '../components/CartaoExame';
 import FiltroCategorias from '../components/FiltroCategorias';
 import FolhaCodigo from '../components/FolhaCodigo';
 import Marca from '../components/Marca';
 import { ModalGrafico } from '../components/Modais';
-import { useExames } from '../hooks/useExames';
+import { useConta } from '../hooks/useConta';
+import { faltaBackup, useExames } from '../hooks/useExames';
 import { formatarCodigo } from '../lib/codigoPaciente';
 import { Exame, garantirPdfLocal, lerValoresDoPdf } from '../lib/exames';
 import { montarHistorico } from '../lib/historico';
-import { cor, fonte } from '../lib/tema';
+import { anexarPdf } from '../lib/meusPdfs';
+import { cor, fonte, raio } from '../lib/tema';
 
 export default function TelaInicial() {
-  const { identidade, exames, carregando, sincronizar, gravarExames, esconderDoCelular, usarOutroCodigo } = useExames();
+  const { identidade, erroAoLigar, tentarLigarDeNovo } = useConta();
+  const { exames, carregando, backup, sincronizar, gravarExames, adicionarExame, esconderDoCelular } = useExames();
   const [abaAtiva, setAbaAtiva] = useState('Todos');
   const [atualizando, setAtualizando] = useState(false);
-  const [trocando, setTrocando] = useState(false);
   const [processandoId, setProcessandoId] = useState<string | null>(null);
   const [abrindoId, setAbrindoId] = useState<string | null>(null);
   const [qrAberto, setQrAberto] = useState(false);
@@ -43,40 +47,14 @@ export default function TelaInicial() {
     await Share.share({
       message:
         `Meu código de paciente MedCloud: ${formatarCodigo(identidade.codigo)}\n` +
-        'Quem tem este código vê meus exames. Não compartilhe.',
+        'Não compartilhe: com ele dá para ver exames que ainda não chegaram ao meu celular.',
     });
   };
 
-  const trocarDeCodigo = (texto: string) => {
-    Alert.alert(
-      'Usar o código do outro celular?',
-      'Os exames do código atual saem deste celular e entram os do código digitado. Guarde o código atual antes, se precisar dele.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Usar código',
-          onPress: async () => {
-            try {
-              setTrocando(true);
-              await usarOutroCodigo(texto);
-              setQrAberto(false);
-              Alert.alert('Pronto', 'Este celular agora usa o código digitado.');
-            } catch (e: any) {
-              Alert.alert('Não foi possível trocar o código', e?.message || 'Tente de novo.');
-            } finally {
-              setTrocando(false);
-            }
-          },
-        },
-      ],
-    );
-  };
-
   const abrirDocumento = async (item: Exame) => {
-    if (!identidade) return;
     try {
       setAbrindoId(item.id);
-      const local = await garantirPdfLocal(identidade.codigo, item);
+      const local = await garantirPdfLocal(item);
       if (local !== item.uri) {
         gravarExames((lista) => lista.map((e) => (e.id === item.id ? { ...e, uri: local } : e)));
       }
@@ -91,7 +69,9 @@ export default function TelaInicial() {
   const removerDoCelular = (item: Exame) => {
     Alert.alert(
       'Remover deste celular?',
-      'O exame some só deste aparelho. Ele continua guardado no laboratório.',
+      item.origem === 'proprio'
+        ? 'O PDF some deste celular. Se ele estiver no backup do Drive, dá para restaurar.'
+        : 'O exame some deste celular. Se ele estiver no backup do Drive, dá para restaurar; se não, peça uma nova cópia ao laboratório.',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -114,10 +94,9 @@ export default function TelaInicial() {
   };
 
   const lerPdf = async (item: Exame) => {
-    if (!identidade) return;
     try {
       setProcessandoId(item.id);
-      const local = await garantirPdfLocal(identidade.codigo, item);
+      const local = await garantirPdfLocal(item);
       const valores = await lerValoresDoPdf(local);
       if (valores.length === 0) {
         Alert.alert('Leitura do PDF', 'Nenhum exame conhecido foi encontrado neste PDF.');
@@ -143,10 +122,31 @@ export default function TelaInicial() {
   };
 
   const atualizarManual = () => {
-    if (!identidade) return;
+    if (!identidade) {
+      tentarLigarDeNovo();
+      return;
+    }
     setAtualizando(true);
     sincronizar(false).finally(() => setAtualizando(false));
   };
+
+  const escolherCategoriaEAnexar = () => {
+    const anexar = async (categoria: string) => {
+      try {
+        const novo = await anexarPdf(categoria);
+        if (novo) await adicionarExame(novo);
+      } catch (e: any) {
+        Alert.alert('Não foi possível anexar', e?.message || 'Tente de novo.');
+      }
+    };
+    Alert.alert('Anexar um PDF seu', 'Fica só neste celular e no seu backup do Drive. Que tipo de exame é?', [
+      { text: 'Laboratorial', onPress: () => anexar('Laboratoriais') },
+      { text: 'Imagem', onPress: () => anexar('Imagem') },
+      { text: 'Outro', onPress: () => anexar('Outros') },
+    ]);
+  };
+
+  const semBackup = !carregando && faltaBackup(exames, backup);
 
   const examesOrdenados = [...exames].sort((a, b) => b.timestamp - a.timestamp);
   const examesFiltrados = examesOrdenados.filter((ex) => abaAtiva === 'Todos' || ex.categoria === abaAtiva);
@@ -158,15 +158,26 @@ export default function TelaInicial() {
       <View style={styles.header}>
         <View style={styles.headerTopo}>
           <Marca />
-          <Pressable
-            onPress={() => setQrAberto(true)}
+          <View style={styles.acoesTopo}>
+            <Pressable
+              onPress={() => router.push('/perfil')}
+              hitSlop={6}
+              style={({ pressed }) => [styles.botaoIcone, pressed && styles.botaoCodigoPressionado]}
+              accessibilityRole="button"
+              accessibilityLabel="Conta e backup"
+            >
+              <Feather name="user" size={18} color="#FFFFFF" />
+            </Pressable>
+            <Pressable
+              onPress={() => setQrAberto(true)}
             style={({ pressed }) => [styles.botaoCodigo, pressed && styles.botaoCodigoPressionado]}
             accessibilityRole="button"
             accessibilityLabel="Ver meu código de paciente e QR code"
           >
-            <Feather name="maximize" size={16} color="#FFFFFF" />
-            <Text style={styles.botaoCodigoTexto}>Meu código</Text>
-          </Pressable>
+              <Feather name="maximize" size={16} color="#FFFFFF" />
+              <Text style={styles.botaoCodigoTexto}>Meu código</Text>
+            </Pressable>
+          </View>
         </View>
         <Text style={styles.headerTitulo}>Meus exames</Text>
         <Text style={styles.headerResumo}>
@@ -183,7 +194,35 @@ export default function TelaInicial() {
         data={carregando ? [] : examesFiltrados}
         keyExtractor={(item) => item.id}
         refreshControl={<RefreshControl refreshing={atualizando} onRefresh={atualizarManual} colors={[cor.verde]} tintColor={cor.verde} />}
-        ListHeaderComponent={<FiltroCategorias ativa={abaAtiva} onEscolher={setAbaAtiva} />}
+        ListHeaderComponent={
+          <View>
+            {erroAoLigar ? (
+              <Pressable onPress={tentarLigarDeNovo} style={[styles.aviso, styles.avisoErro]} accessibilityRole="button">
+                <Text style={styles.avisoTextoErro}>{erroAoLigar} Toque para tentar de novo.</Text>
+              </Pressable>
+            ) : null}
+            {semBackup ? (
+              <Pressable onPress={() => router.push('/perfil')} style={styles.aviso} accessibilityRole="button">
+                <Feather name="alert-triangle" size={18} color={cor.alertaTinta} />
+                <Text style={styles.avisoTexto}>
+                  {backup
+                    ? 'Há exames sem backup. Se perder o celular, eles se perdem. Toque para copiar no Drive.'
+                    : 'Seus exames estão só neste celular. Se perder o celular, eles se perdem. Toque para fazer backup no Drive.'}
+                </Text>
+              </Pressable>
+            ) : null}
+            <View style={styles.acoes}>
+              <Botao
+                titulo="Mostrar ao médico"
+                onPress={() => router.push('/compartilhar')}
+                desativado={exames.length === 0}
+                estilo={styles.acao}
+              />
+              <Botao titulo="Anexar PDF" tipo="contorno" onPress={escolherCategoriaEAnexar} estilo={styles.acao} />
+            </View>
+            <FiltroCategorias ativa={abaAtiva} onEscolher={setAbaAtiva} />
+          </View>
+        }
         ListEmptyComponent={
           carregando ? (
             <ActivityIndicator size="large" color={cor.verde} style={styles.carregando} />
@@ -193,7 +232,7 @@ export default function TelaInicial() {
                 {abaAtiva === 'Todos' ? 'Nenhum laudo ainda' : `Nenhum laudo em ${abaAtiva}`}
               </Text>
               <Text style={styles.vazioTexto}>
-                Quando o laboratório enviar um laudo, ele aparece aqui. Puxe a tela para baixo para atualizar.
+                Quando o laboratório enviar um laudo, ele aparece aqui. Puxe a tela para baixo para atualizar. Você também pode anexar PDFs seus.
               </Text>
             </View>
           )
@@ -217,10 +256,8 @@ export default function TelaInicial() {
       <FolhaCodigo
         visivel={qrAberto}
         identidade={identidade}
-        trocando={trocando}
         onFechar={() => setQrAberto(false)}
         onGuardarCopia={guardarCodigo}
-        onUsarOutroCodigo={trocarDeCodigo}
       />
       <ModalGrafico
         visivel={graficoAberto}
@@ -254,6 +291,31 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.35)',
   },
   botaoCodigoPressionado: { backgroundColor: 'rgba(255,255,255,0.12)' },
+  acoesTopo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  botaoIcone: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  aviso: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'flex-start',
+    marginHorizontal: 20,
+    marginTop: 16,
+    padding: 12,
+    borderRadius: raio,
+    backgroundColor: cor.alertaFundo,
+  },
+  avisoErro: { backgroundColor: '#FBEAE8' },
+  avisoTexto: { flex: 1, fontFamily: fonte.medio, fontSize: 14, lineHeight: 20, color: cor.alertaTinta },
+  avisoTextoErro: { flex: 1, fontFamily: fonte.medio, fontSize: 14, lineHeight: 20, color: cor.erro },
+  acoes: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 16 },
+  acao: { flex: 1 },
   botaoCodigoTexto: { fontFamily: fonte.medio, fontSize: 14, color: '#FFFFFF' },
   headerTitulo: { fontFamily: fonte.forte, fontSize: 28, color: '#FFFFFF', marginTop: 18, letterSpacing: -0.4 },
   headerResumo: { fontFamily: fonte.regular, fontSize: 14, color: 'rgba(255,255,255,0.72)', marginTop: 2 },

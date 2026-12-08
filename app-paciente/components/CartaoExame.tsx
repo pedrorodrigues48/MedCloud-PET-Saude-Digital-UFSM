@@ -22,7 +22,8 @@ type Props = {
 export default function CartaoExame({ exame, abrindo, lendo, onVerPdf, onVerImagens, onLerPdf, onRemover, onVerHistorico }: Props) {
   const temPacs = Boolean(exame.dadosClinicos?.some((d) => d.tipo === 'pacs'));
   const valores = (exame.dadosClinicos ?? []).filter(ehValorLaboratorial);
-  const podeLer = exame.categoria === 'Laboratoriais' && valores.length === 0 && !temPacs;
+  // PDF anexado pela pessoa não vai ao servidor nem para ser lido.
+  const podeLer = exame.categoria === 'Laboratoriais' && valores.length === 0 && !temPacs && exame.origem !== 'proprio';
 
   return (
     <View style={styles.cartao}>

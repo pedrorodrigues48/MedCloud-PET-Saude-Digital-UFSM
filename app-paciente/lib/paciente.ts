@@ -25,7 +25,14 @@ export async function obterOuCriarCodigo(): Promise<IdentidadePaciente> {
   return { codigo, idAntigo };
 }
 
-/** Usado quando a pessoa troca de celular e digita o código do aparelho antigo. */
+/** Código novo para este celular (o anterior era de outra conta ou foi aposentado). */
+export async function gerarCodigoNovo(): Promise<string> {
+  const codigo = codigoDeBytes(Crypto.getRandomBytes(TAMANHO_CODIGO));
+  await SecureStore.setItemAsync(CHAVE_CODIGO, codigo);
+  return codigo;
+}
+
+/** Guarda neste celular o código que a conta já tinha (entrou num celular novo). */
 export async function trocarCodigo(codigoRestaurado: string): Promise<string> {
   const codigo = normalizarCodigo(codigoRestaurado);
   if (!codigo) throw new Error('Código inválido. Confira se digitou os 28 caracteres.');
