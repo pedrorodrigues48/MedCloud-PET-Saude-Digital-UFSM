@@ -441,9 +441,10 @@ def test_pedido_com_chave_secreta_recusada_levanta_chave_recusada(monkeypatch):
 def test_pagina_do_medico_libera_a_camera_e_nao_guarda_cache():
     config = json.loads((Path(index.__file__).resolve().parents[1] / "vercel.json").read_text(encoding="utf-8"))
     regras = {r["source"]: {h["key"]: h["value"] for h in r["headers"]} for r in config["headers"]}
-    medico = regras["/medico(.html)?"]
+    medico = regras[r"/medico(\.html)?"]
     assert medico["Permissions-Policy"].startswith("camera=(self)")
     assert medico["Cache-Control"] == "no-store"
     assert "frame-ancestors 'none'" in medico["Content-Security-Policy"]
-    assert regras["/((?!medico).*)"]["Permissions-Policy"].startswith("camera=()")  # o resto continua sem câmera
+    assert "object-src blob:" in medico["Content-Security-Policy"]  # o PDF abre numa aba blob:
+    assert regras[r"/((?!medico(?:\.html)?$).*)"]["Permissions-Policy"].startswith("camera=()")  # o resto continua sem câmera
     assert regras["/api/compartilhamento/(.*)"]["Cache-Control"] == "no-store"

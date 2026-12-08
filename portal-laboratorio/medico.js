@@ -19,6 +19,11 @@ let relogio = null;
 let fimEm = 0;
 let linksPdf = []; // blob: URLs, revogados ao fechar
 let camera = null; // { stream, quadro }
+let abrindo = false;
+let ligandoCamera = false;
+
+/** Erro com texto pronto para o médico ler (os outros viram uma mensagem genérica). */
+class Aviso extends Error {}
 
 // ---------------------------------------------------------------------------
 // Código e cifra
@@ -68,6 +73,8 @@ function avisar(texto) {
 }
 
 async function abrir(codigo) {
+    if (abrindo || fimEm) return; // um de cada vez
+    abrindo = true;
     avisar('');
     const botao = el('btnAbrir');
     botao.disabled = true;
@@ -80,28 +87,36 @@ async function abrir(codigo) {
             body: JSON.stringify({ busca }),
             cache: 'no-store',
             credentials: 'omit',
+            referrerPolicy: 'no-referrer',
         });
-        if (resposta.status === 404) throw new Error('Código não encontrado ou já expirado. Confira com o paciente.');
-        if (resposta.status === 429) throw new Error('Muitas tentativas com código errado. Espere 15 minutos.');
-        if (!resposta.ok) throw new Error('O servidor não respondeu agora. Tente de novo.');
+        if (resposta.status === 404) throw new Aviso('Código não encontrado ou já expirado. Confira com o paciente.');
+        if (resposta.status === 429) throw new Aviso('Muitas tentativas com código errado. Espere 15 minutos.');
+        if (!resposta.ok) throw new Aviso('O servidor não respondeu agora. Tente de novo.');
         const { url, expiraEm } = await resposta.json();
-        if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error('Resposta inválida do servidor.');
+        if (typeof url !== 'string' || !url.startsWith('https://')) throw new Aviso('Resposta inválida do servidor.');
 
         const arquivo = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-        if (!arquivo.ok) throw new Error('O arquivo não está mais disponível. Peça ao paciente um novo código.');
+        if (!arquivo.ok) throw new Aviso('O arquivo não está mais disponível. Peça ao paciente um novo código.');
         let conteudo;
         try {
             conteudo = await decifrar(new Uint8Array(await arquivo.arrayBuffer()), chave);
         } catch {
-            throw new Error('Não foi possível abrir os exames com este código.');
+            throw new Aviso('Não foi possível abrir os exames com este código.');
         }
         const expira = Date.parse(expiraEm);
         fimEm = Math.min(Number.isFinite(expira) ? expira : Infinity, Date.now() + LIMITE_LOCAL_MS);
         mostrarExames(conteudo);
     } catch (erro) {
-        avisar(erro.message || 'Algo deu errado. Tente de novo.');
+        if (fimEm) {
+            // falhou depois de abrir: não deixa nada para trás e volta para o código
+            limpar();
+            el('telaExames').hidden = true;
+            el('telaCodigo').hidden = false;
+        }
+        avisar(erro instanceof Aviso ? erro.message : 'Sem conexão ou o servidor não respondeu. Tente de novo.');
         el('campoCodigo').focus();
     } finally {
+        abrindo = false;
         botao.disabled = false;
         botao.innerHTML = '<i class="ph ph-lock-key-open" aria-hidden="true"></i> Abrir exames';
     }
@@ -119,7 +134,12 @@ function criar(tag, classe, texto) {
 }
 
 function pdfDoBase64(base64) {
-    const binario = atob(base64);
+    let binario;
+    try {
+        binario = atob(base64);
+    } catch {
+        return null; // PDF danificado: o cartão avisa, o resto aparece
+    }
     const bytes = new Uint8Array(binario.length);
     for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
     if (String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') return null;
@@ -130,11 +150,23 @@ function pdfDoBase64(base64) {
 
 const CORES = { Laboratoriais: '#8f7cc7', Imagem: '#4a8fd1', 'Anatomopatológicos': '#e3b23c' };
 
+/** Link do visualizador de imagens: só https, sem usuário/senha embutidos no endereço. */
+function enderecoPacs(d) {
+    if (!d || d.tipo !== 'pacs' || typeof d.url !== 'string') return null;
+    try {
+        const url = new URL(d.url);
+        if (url.protocol !== 'https:' || url.username || url.password) return null;
+        return url;
+    } catch {
+        return null;
+    }
+}
+
 function cartaoExame(exame) {
     const item = criar('li', 'exame');
     const topo = criar('div', 'exame-topo');
     const marcador = criar('span', 'exame-marcador');
-    marcador.style.background = CORES[exame.categoria] || '#9aa3a0';
+    marcador.style.background = Object.hasOwn(CORES, exame.categoria) ? CORES[exame.categoria] : '#9aa3a0';
     topo.append(marcador, criar('h2', 'exame-nome', exame.nome || 'Laudo'));
     item.append(topo, criar('p', 'exame-meta', `${exame.categoria || 'Outros'} · ${exame.data || 'sem data'}`));
 
@@ -161,6 +193,7 @@ function cartaoExame(exame) {
     const acoes = criar('div', 'exame-acoes');
     if (typeof exame.pdf === 'string' && exame.pdf) {
         const link = pdfDoBase64(exame.pdf);
+        if (!link) acoes.append(criar('p', 'exame-meta', 'O PDF deste exame veio danificado.'));
         if (link) {
             const a = criar('a', 'btn-outline');
             a.href = link;
@@ -171,14 +204,15 @@ function cartaoExame(exame) {
             acoes.append(a);
         }
     }
-    const pacs = dados.find((d) => d && d.tipo === 'pacs' && typeof d.url === 'string' && /^https:\/\//i.test(d.url));
+    const pacs = dados.map(enderecoPacs).find(Boolean);
     if (pacs) {
         const a = criar('a', 'btn-outline');
-        a.href = pacs.url;
+        a.href = pacs.href;
         a.target = '_blank';
         a.rel = 'noopener noreferrer';
         a.innerHTML = '<i class="ph ph-image" aria-hidden="true"></i> ';
-        a.append(document.createTextNode('Imagens (visualizador PACS; login e senha no PDF)'));
+        // O endereço aparece inteiro: o médico confere o site antes de digitar o login do laudo.
+        a.append(document.createTextNode(`Imagens no site externo ${pacs.hostname}`));
         acoes.append(a);
     }
     if (acoes.childElementCount) item.append(acoes);
@@ -197,8 +231,9 @@ function mostrarExames(conteudo) {
     el('telaFim').hidden = true;
     el('telaExames').hidden = false;
     el('tituloExames').focus();
-    atualizarTempo();
+    clearInterval(relogio);
     relogio = setInterval(atualizarTempo, 1000);
+    atualizarTempo();
 }
 
 function atualizarTempo() {
@@ -213,13 +248,7 @@ function atualizarTempo() {
 
 /** Apaga tudo: tela, links dos PDFs e o campo do código. */
 function fechar(motivo) {
-    clearInterval(relogio);
-    relogio = null;
-    fimEm = 0;
-    el('listaExames').replaceChildren();
-    linksPdf.forEach((link) => URL.revokeObjectURL(link));
-    linksPdf = [];
-    el('campoCodigo').value = '';
+    limpar();
     el('telaExames').hidden = true;
     el('telaCodigo').hidden = true;
     el('telaFim').hidden = false;
@@ -227,21 +256,39 @@ function fechar(motivo) {
     el('telaFim').querySelector('h1').focus();
 }
 
+function limpar() {
+    clearInterval(relogio);
+    relogio = null;
+    fimEm = 0;
+    el('listaExames').replaceChildren();
+    linksPdf.forEach((link) => URL.revokeObjectURL(link));
+    linksPdf = [];
+    el('campoCodigo').value = '';
+}
+
 // ---------------------------------------------------------------------------
 // Câmera (leitor do navegador quando existe; senão, jsQR)
 // ---------------------------------------------------------------------------
 
 async function abrirCamera() {
+    if (camera || ligandoCamera) return;
     avisar('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         avisar('Este navegador não dá acesso à câmera. Digite o código.');
         return;
     }
     let stream;
+    ligandoCamera = true;
     try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     } catch {
         avisar('Sem permissão para usar a câmera. Digite o código ou libere a câmera no navegador.');
+        return;
+    } finally {
+        ligandoCamera = false;
+    }
+    if (document.visibilityState === 'hidden' || fimEm) {
+        stream.getTracks().forEach((t) => t.stop()); // a página saiu enquanto a câmera ligava
         return;
     }
     const video = el('video');
@@ -250,7 +297,12 @@ async function abrirCamera() {
     el('areaCamera').hidden = false;
     el('btnCamera').hidden = true;
 
-    const detector = 'BarcodeDetector' in window ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+    let detector = null;
+    try {
+        detector = 'BarcodeDetector' in window ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+    } catch {
+        detector = null; // sem leitor do navegador: usa o jsQR
+    }
     const tela = document.createElement('canvas');
     const ctx = tela.getContext('2d', { willReadFrequently: true });
     camera = { stream, quadro: 0 };
@@ -317,6 +369,13 @@ document.addEventListener('DOMContentLoaded', () => {
         el('telaCodigo').hidden = false;
         el('campoCodigo').focus();
     });
+
+    // Aba congelada ou relógio parado: ao voltar, confere o prazo na hora.
+    const conferirPrazo = () => {
+        if (fimEm && Date.now() >= fimEm) atualizarTempo();
+    };
+    document.addEventListener('visibilitychange', conferirPrazo);
+    window.addEventListener('pageshow', conferirPrazo);
 
     // Ao sair da página (ou ela ir para o cache de voltar), nada fica para trás.
     window.addEventListener('pagehide', () => {
