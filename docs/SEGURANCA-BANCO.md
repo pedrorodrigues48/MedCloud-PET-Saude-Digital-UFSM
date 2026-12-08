@@ -195,8 +195,10 @@ conta -> código de todos). Prefira corrigir para a frente. Exames que os pacien
 nos celulares e no Drive deles.
 
 O consentimento fica nos dados do login de cada paciente (`auth.users.raw_user_meta_data`:
-`aviso_privacidade` = versão do aviso aceita, `consentiu_em` = quando). Se o aviso mudar, suba
-`VERSAO_PRIVACIDADE` nos dois arquivos.
+`aviso_privacidade` = versão do aviso aceita, `consentiu_em` = quando, pelo relógio do celular; o
+`created_at` do login é a hora do servidor). É um registro simples: o próprio paciente consegue editar
+esses dados. Se a orientação jurídica pedir valor de prova, o próximo passo é uma tabela de aceites
+gravada por função do banco, com `now()`. Se o aviso mudar, suba `VERSAO_PRIVACIDADE` nos dois arquivos.
 
 ### Compartilhamento com o médico: formato e ameaças
 

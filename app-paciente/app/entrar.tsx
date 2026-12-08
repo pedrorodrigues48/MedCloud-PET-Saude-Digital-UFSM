@@ -142,8 +142,16 @@ export default function TelaEntrar() {
                   style={({ pressed }) => [styles.aceite, pressed && { opacity: 0.7 }]}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: aceitou }}
+                  accessibilityLabel="Li o aviso de privacidade e aceito"
+                  accessibilityHint="Obrigatório para criar a conta. Pode retirar apagando a conta."
                 >
-                  <Feather name={aceitou ? 'check-square' : 'square'} size={22} color={cor.alertaTinta} />
+                  <Feather
+                    name={aceitou ? 'check-square' : 'square'}
+                    size={22}
+                    color={cor.alertaTinta}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  />
                   <Text style={[styles.caixaTexto, styles.aceiteTexto]}>
                     Li o aviso de privacidade e aceito que o MedCloud trate os meus dados de saúde como ele descreve.
                     Posso retirar o consentimento apagando a conta.

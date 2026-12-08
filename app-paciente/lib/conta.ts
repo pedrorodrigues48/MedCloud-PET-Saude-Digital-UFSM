@@ -43,10 +43,13 @@ export async function entrar(email: string, senha: string): Promise<void> {
   if (error) throw traduzir(error, 'Não foi possível entrar agora. Tente de novo.');
 }
 
-/** Devolve true se a conta já entrou; false se falta confirmar o e-mail. */
 /**
- * Cria a conta. `versaoDoAviso` é a versão do aviso de privacidade que a pessoa marcou que leu e
- * aceitou: fica nos dados do login (auth.users), como registro do consentimento (LGPD, art. 8º).
+ * Cria a conta. Devolve true se a conta já entrou; false se falta confirmar o e-mail.
+ *
+ * `versaoDoAviso` é a versão do aviso de privacidade que a pessoa marcou que leu e aceitou. Fica nos
+ * dados do login (`raw_user_meta_data`), ao lado do `created_at` que o servidor carimba. É um
+ * registro simples: a própria pessoa consegue editar esses dados e a hora vem do celular. Para valor
+ * de prova, o passo seguinte é gravar o aceite numa tabela do banco, com a hora do servidor.
  */
 export async function criarConta(email: string, senha: string, versaoDoAviso: string): Promise<boolean> {
   const { data, error } = await supabase.auth.signUp({
