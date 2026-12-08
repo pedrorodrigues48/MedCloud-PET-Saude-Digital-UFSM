@@ -50,7 +50,7 @@ export const SECOES_PRIVACIDADE: SecaoPrivacidade[] = [
   {
     titulo: 'Por quanto tempo',
     paragrafos: [
-      'Exame enviado pelo laboratório para uma conta: até o app baixá-lo, quando o servidor apaga a cópia dele; se ninguém baixar, é apagado em 30 dias. Quem ainda usa a versão antiga do app, sem conta: o exame fica no servidor até essa versão ser desligada.',
+      'Exame enviado pelo laboratório: até o app baixá-lo, quando o servidor apaga a cópia dele; se ninguém baixar, é apagado em 30 dias.',
       'Compartilhamento com o médico: só enquanto o médico pode ver, no máximo 30 minutos. Quando o tempo acaba ou você encerra, o arquivo cifrado é apagado (se o celular estiver sem internet nessa hora, na limpeza seguinte, em até um dia).',
       'Registros de abertura de laudo e de compartilhamento: 180 dias. Resumo do endereço de internet de quem errou o código: 1 dia.',
       'Conta: até você apagá-la. O que está no celular e no seu Drive fica com você, até você apagar.',
