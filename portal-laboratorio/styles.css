@@ -881,6 +881,55 @@ button i,
     color: var(--tinta-3);
 }
 
+/* Logos da UFSM e do PET-Saúde (discretas) */
+.apoio {
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 1px solid var(--linha);
+}
+
+.apoio-titulo {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--tinta-3);
+}
+
+.apoio-logos {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.apoio-logos img {
+    display: block;
+    width: auto;
+}
+
+.apoio-logos .logo-ufsm {
+    height: 52px;
+}
+
+.apoio-logos .logo-pet {
+    height: 40px;
+}
+
+.rodape {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+}
+
+.rodape .logo-ufsm {
+    height: 40px;
+}
+
+.rodape .logo-pet {
+    height: 30px;
+}
+
 .tela-acesso .rodape {
     padding: 20px 0 0;
     margin-top: 40px;
