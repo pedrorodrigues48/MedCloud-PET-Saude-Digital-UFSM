@@ -843,6 +843,7 @@ button i,
     width: 120px;
     font-family: var(--fonte-mono);
     font-variant-numeric: tabular-nums;
+    text-align: right;
 }
 
 .conf-tabela input[type="checkbox"] {
