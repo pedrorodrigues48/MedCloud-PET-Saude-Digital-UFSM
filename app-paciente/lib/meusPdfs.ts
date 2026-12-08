@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 
-import { arquivoDoExame, Exame } from './exames';
+import { arquivoDoExame, arquivoValido, Exame, pareceUmPdf } from './exames';
 
 // PDFs que a própria pessoa anexa (exame de outro lugar, receita, laudo antigo).
 // Ficam só no celular e no backup do Drive: nunca vão para o servidor.
@@ -30,6 +30,13 @@ export async function anexarPdf(categoria: string): Promise<Exame | null> {
     throw new Error('Não foi possível guardar o PDF. Confira o espaço livre no celular.');
   } finally {
     FileSystem.deleteAsync(arquivo.uri, { idempotent: true }).catch(() => undefined);
+  }
+  // O tamanho nem sempre vem do seletor: confere de novo no arquivo copiado.
+  const info = await FileSystem.getInfoAsync(destino).catch(() => null);
+  const tamanho = info && info.exists ? (info.size ?? 0) : 0;
+  if (!(await arquivoValido(destino)) || tamanho > TAMANHO_MAXIMO || !(await pareceUmPdf(destino))) {
+    await FileSystem.deleteAsync(destino, { idempotent: true });
+    throw new Error(tamanho > TAMANHO_MAXIMO ? 'Este PDF passa de 15 MB. Escolha um arquivo menor.' : 'Este arquivo não é um PDF válido.');
   }
 
   const agora = new Date();

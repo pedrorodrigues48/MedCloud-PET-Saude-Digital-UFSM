@@ -16,7 +16,7 @@ function quando(ms: number): string {
 
 export default function TelaPerfil() {
   const { email } = useConta();
-  const { exames, backup, marcarBackup, juntarDoBackup, apagarTudoDoCelular } = useExames();
+  const { exames, backup, marcarBackup, juntarDoBackup, apagarTudoDoCelular, idsRemovidos } = useExames();
   const [ocupado, setOcupado] = useState<'' | 'backup' | 'restaurar' | 'senha' | 'apagar'>('');
   const [progresso, setProgresso] = useState('');
   const pendenteBackup = faltaBackup(exames, backup);
@@ -26,8 +26,9 @@ export default function TelaPerfil() {
   const copiarParaDrive = async () => {
     try {
       setOcupado('backup');
-      await fazerBackup(exames, mostrarProgresso);
-      await marcarBackup();
+      const copia = exames; // o que chegar durante o envio fica para o próximo backup
+      await fazerBackup(copia, idsRemovidos(), mostrarProgresso);
+      await marcarBackup(copia.map((e) => e.id));
       Alert.alert('Backup feito', 'Seus exames estão no seu Google Drive.');
     } catch (e: any) {
       if (!(e instanceof BackupCancelado)) Alert.alert('Backup não concluído', e?.message || 'Tente de novo.');
@@ -79,12 +80,28 @@ export default function TelaPerfil() {
           text: 'Apagar daqui e sair',
           style: 'destructive',
           onPress: async () => {
-            await apagarTudoDoCelular();
+            // Sai primeiro: sem internet a saída falha e nada é apagado.
+            try {
+              await sair();
+            } catch (e: any) {
+              Alert.alert('Não foi possível sair', e?.message || 'Tente de novo.');
+              return;
+            }
+            await apagarTudoDoCelular().catch(() => undefined);
             await sairDoGoogle();
-            await sair();
           },
         },
-        { text: 'Manter e sair', onPress: () => sair() },
+        {
+          text: 'Manter e sair',
+          onPress: async () => {
+            try {
+              await sair();
+              await sairDoGoogle();
+            } catch (e: any) {
+              Alert.alert('Não foi possível sair', e?.message || 'Tente de novo.');
+            }
+          },
+        },
       ],
     );
   };
@@ -103,6 +120,7 @@ export default function TelaPerfil() {
             try {
               setOcupado('apagar');
               await apagarConta();
+              await sairDoGoogle();
             } catch (e: any) {
               Alert.alert('Não foi possível apagar', e?.message || 'Tente de novo.');
             } finally {

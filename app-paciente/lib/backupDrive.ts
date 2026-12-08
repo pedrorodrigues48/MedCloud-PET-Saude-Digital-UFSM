@@ -1,7 +1,7 @@
 import { GoogleSignin, isErrorWithCode, statusCodes } from '@react-native-google-signin/google-signin';
 import * as FileSystem from 'expo-file-system/legacy';
 
-import { arquivoDoExame, Exame } from './exames';
+import { arquivoDoExame, arquivoValido, baixarPdf, Exame } from './exames';
 
 // Backup no Google Drive da própria pessoa, na pasta escondida do app (appDataFolder):
 // só este app vê esses arquivos; não aparecem no Drive e não ocupam a pasta da pessoa.
@@ -53,17 +53,21 @@ async function drive(token: string, caminho: string, opcoes: RequestInit = {}): 
   return resposta;
 }
 
-/** Nome -> id de cada arquivo do app no Drive. */
-async function listar(token: string): Promise<Map<string, string>> {
-  const arquivos = new Map<string, string>();
+type ArquivoNoDrive = { id: string; tamanho: number };
+
+/** Nome -> arquivo do app no Drive. */
+async function listar(token: string): Promise<Map<string, ArquivoNoDrive>> {
+  const arquivos = new Map<string, ArquivoNoDrive>();
   let pagina = '';
   do {
     const resposta = await drive(
       token,
-      `/files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name)${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`,
+      `/files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,size)${pagina ? `&pageToken=${encodeURIComponent(pagina)}` : ''}`,
     );
     const dados = await resposta.json();
-    for (const f of dados.files ?? []) if (!arquivos.has(f.name)) arquivos.set(f.name, f.id);
+    for (const f of dados.files ?? []) {
+      if (!arquivos.has(f.name)) arquivos.set(f.name, { id: f.id, tamanho: Number(f.size) || 0 });
+    }
     pagina = dados.nextPageToken ?? '';
   } while (pagina);
   return arquivos;
@@ -92,47 +96,107 @@ async function enviar(token: string, id: string, arquivoLocal: string, tipo: str
   }
 }
 
-async function existe(uri?: string): Promise<boolean> {
-  if (!uri?.startsWith('file')) return false;
-  return (await FileSystem.getInfoAsync(uri).catch(() => ({ exists: false }))).exists;
+async function apagarNoDrive(token: string, id: string): Promise<void> {
+  await drive(token, `/files/${id}`, { method: 'DELETE' }).catch(() => undefined);
 }
 
-/** Copia a lista e os PDFs deste celular para o Drive. PDFs já enviados não vão de novo. */
-export async function fazerBackup(exames: Exame[], aoProgredir?: (feitos: number, total: number) => void): Promise<void> {
+const MAXIMO_EXAMES = 5000;
+const texto = (v: unknown, maximo: number): string | undefined =>
+  typeof v === 'string' ? v.slice(0, maximo) : typeof v === 'number' ? String(v) : undefined;
+
+/** Monta um exame campo a campo a partir do backup (o arquivo pode ter sido alterado). */
+function exameDoBackup(bruto: any): Exame | null {
+  if (!bruto || typeof bruto !== 'object' || typeof bruto.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(bruto.id)) return null;
+  const dados = Array.isArray(bruto.dadosClinicos)
+    ? bruto.dadosClinicos
+        .filter((d: any) => d && typeof d === 'object')
+        .slice(0, 500)
+        .map((d: any) => ({
+          tipo: d.tipo === 'lab' || d.tipo === 'pacs' ? d.tipo : undefined,
+          nome: texto(d.nome, 200),
+          valor: typeof d.valor === 'number' ? d.valor : texto(d.valor, 100),
+          uni: texto(d.uni, 50),
+          ref: texto(d.ref, 200),
+          url: typeof d.url === 'string' && /^https:\/\//i.test(d.url) ? d.url.slice(0, 2000) : undefined,
+        }))
+    : null;
+  return {
+    id: bruto.id,
+    nome: texto(bruto.nome, 200) || 'Laudo_Medico.pdf',
+    categoria: texto(bruto.categoria, 60) || 'Outros',
+    data: texto(bruto.data, 30) || 'Sem data',
+    timestamp: Number.isFinite(bruto.timestamp) ? bruto.timestamp : 0,
+    dadosClinicos: dados,
+    doCodigo: bruto.doCodigo === true ? true : undefined,
+    temLaudo: typeof bruto.temLaudo === 'boolean' ? bruto.temLaudo : undefined,
+    origem: bruto.origem === 'proprio' ? 'proprio' : undefined,
+  };
+}
+
+/** Lista que está no Drive (vazia se ainda não há backup). */
+async function listaDoDrive(token: string, arquivo?: ArquivoNoDrive): Promise<Exame[]> {
+  if (!arquivo) return [];
+  const resposta = await drive(token, `/files/${arquivo.id}?alt=media`);
+  let dados: any;
+  try {
+    dados = await resposta.json();
+  } catch {
+    throw new Error('O backup no Drive está danificado.');
+  }
+  if (!Array.isArray(dados?.exames)) throw new Error('O backup no Drive está danificado.');
+  return dados.exames.slice(0, MAXIMO_EXAMES).map(exameDoBackup).filter(Boolean) as Exame[];
+}
+
+/**
+ * Copia para o Drive a lista e os PDFs deste celular. Nunca apaga do Drive o que o celular só não
+ * tem (celular novo, arquivo perdido): a lista do Drive é juntada com a do celular. Sai do Drive
+ * só o que a pessoa removeu de propósito (`removidos`).
+ */
+export async function fazerBackup(
+  exames: Exame[],
+  removidos: string[],
+  aoProgredir?: (feitos: number, total: number) => void,
+): Promise<void> {
   const token = await tokenDoGoogle();
   const noDrive = await listar(token);
-  const comPdf: string[] = [];
+  const tirar = new Set(removidos);
 
   for (let i = 0; i < exames.length; i++) {
     const exame = exames[i];
     aoProgredir?.(i, exames.length);
-    if (!(await existe(exame.uri))) continue;
+    if (!(await arquivoValido(exame.uri))) continue;
     const nome = nomeDoPdf(exame.id);
-    comPdf.push(nome);
-    if (noDrive.has(nome)) continue; // o PDF de um exame não muda
-    const id = await criar(token, nome, 'application/pdf');
+    const atual = noDrive.get(nome);
+    if (atual && atual.tamanho > 0) continue; // o PDF de um exame não muda
+    const id = atual?.id ?? (await criar(token, nome, 'application/pdf'));
     try {
       await enviar(token, id, exame.uri as string, 'application/pdf');
     } catch (erro) {
-      await drive(token, `/files/${id}`, { method: 'DELETE' }).catch(() => undefined);
+      if (!atual) await apagarNoDrive(token, id); // não deixa arquivo vazio para trás
       throw erro;
     }
   }
 
+  // Junta com a lista que já está no Drive: o que só existe lá continua lá.
+  const doCelular = new Set(exames.map((e) => e.id));
+  const anteriores = (await listaDoDrive(token, noDrive.get(NOME_LISTA))).filter((e) => !doCelular.has(e.id) && !tirar.has(e.id));
   const lista = `${FileSystem.cacheDirectory}${NOME_LISTA}`;
-  const conteudo = { versao: 3, criadoEm: new Date().toISOString(), exames: exames.map(({ uri: _uri, ...resto }) => resto) };
+  const conteudo = {
+    versao: 3,
+    criadoEm: new Date().toISOString(),
+    exames: [...exames.map(({ uri: _uri, ...resto }) => resto), ...anteriores],
+  };
   await FileSystem.writeAsStringAsync(lista, JSON.stringify(conteudo));
   try {
-    await enviar(token, noDrive.get(NOME_LISTA) ?? (await criar(token, NOME_LISTA, 'application/json')), lista, 'application/json');
+    const idLista = noDrive.get(NOME_LISTA)?.id ?? (await criar(token, NOME_LISTA, 'application/json'));
+    await enviar(token, idLista, lista, 'application/json');
   } finally {
     await FileSystem.deleteAsync(lista, { idempotent: true });
   }
 
-  // PDFs de exames que a pessoa removeu do celular saem do Drive também.
-  for (const [nome, id] of noDrive) {
-    if (nome.startsWith('pdf_') && !comPdf.includes(nome)) {
-      await drive(token, `/files/${id}`, { method: 'DELETE' }).catch(() => undefined);
-    }
+  for (const id of tirar) {
+    const arquivo = noDrive.get(nomeDoPdf(id));
+    if (arquivo) await apagarNoDrive(token, arquivo.id);
   }
   aoProgredir?.(exames.length, exames.length);
 }
@@ -141,41 +205,28 @@ export async function fazerBackup(exames: Exame[], aoProgredir?: (feitos: number
 export async function restaurarBackup(aoProgredir?: (feitos: number, total: number) => void): Promise<Exame[]> {
   const token = await tokenDoGoogle();
   const noDrive = await listar(token);
-  const idLista = noDrive.get(NOME_LISTA);
-  if (!idLista) throw new Error('Não há backup do MedCloud nesta conta Google.');
+  if (!noDrive.has(NOME_LISTA)) throw new Error('Não há backup do MedCloud nesta conta Google.');
+  const exames = await listaDoDrive(token, noDrive.get(NOME_LISTA));
 
-  const resposta = await drive(token, `/files/${idLista}?alt=media`);
-  let dados: any;
-  try {
-    dados = await resposta.json();
-  } catch {
-    throw new Error('O backup no Drive está danificado.');
-  }
-  if (!Array.isArray(dados?.exames)) throw new Error('O backup no Drive está danificado.');
-
-  const exames: Exame[] = [];
-  for (let i = 0; i < dados.exames.length; i++) {
-    aoProgredir?.(i, dados.exames.length);
-    const bruto = dados.exames[i];
-    if (!bruto || typeof bruto.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(bruto.id)) continue;
-    const exame: Exame = { ...bruto, uri: undefined };
-    const idPdf = noDrive.get(nomeDoPdf(exame.id));
+  for (let i = 0; i < exames.length; i++) {
+    aoProgredir?.(i, exames.length);
+    const exame = exames[i];
     const destino = arquivoDoExame(exame.id);
-    if (await existe(destino)) {
+    const pdf = noDrive.get(nomeDoPdf(exame.id));
+    if (await arquivoValido(destino)) {
       exame.uri = destino;
-    } else if (idPdf) {
-      const baixado = await FileSystem.downloadAsync(`${DRIVE}/files/${idPdf}?alt=media`, destino, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (baixado.status === 200) exame.uri = baixado.uri;
-      else await FileSystem.deleteAsync(destino, { idempotent: true });
+    } else if (pdf && pdf.tamanho > 0) {
+      exame.uri = await baixarPdf(`${DRIVE}/files/${pdf.id}?alt=media`, destino, { Authorization: `Bearer ${token}` }).catch(
+        () => undefined,
+      );
     }
-    exames.push(exame);
   }
-  aoProgredir?.(dados.exames.length, dados.exames.length);
+  aoProgredir?.(exames.length, exames.length);
   return exames;
 }
 
 export async function sairDoGoogle(): Promise<void> {
+  // Revoga a permissão do Drive: quem entrar depois neste celular escolhe a própria conta Google.
+  await GoogleSignin.revokeAccess().catch(() => undefined);
   await GoogleSignin.signOut().catch(() => undefined);
 }

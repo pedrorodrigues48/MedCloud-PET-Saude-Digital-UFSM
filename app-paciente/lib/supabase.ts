@@ -21,37 +21,48 @@ if (!supabaseUrl || !supabaseKey) {
 
 /**
  * Onde o login fica guardado. A sessão passa do limite do SecureStore (2 KB), então vai cifrada
- * no AsyncStorage, e só a chave AES (32 bytes, nova a cada gravação) fica no Keystore.
+ * no AsyncStorage, e só a chave AES (32 bytes, criada uma vez por instalação) fica no Keystore.
+ * Com a chave fixa, gravar a sessão é uma escrita só: não há meio-termo em que chave e dado não batem.
  */
-const nomeDaChave = (chave: string) => `medcloud.sessao.${chave.replace(/[^A-Za-z0-9._-]/g, '_')}`;
+const NOME_DA_CHAVE = 'medcloud.sessao.chave';
+let chaveDaSessao: Promise<Uint8Array> | null = null;
+
+function chaveAes(): Promise<Uint8Array> {
+  chaveDaSessao ??= (async () => {
+    const guardada = await SecureStore.getItemAsync(NOME_DA_CHAVE);
+    if (guardada) return deBase64(guardada);
+    const nova = Crypto.getRandomBytes(32);
+    await SecureStore.setItemAsync(NOME_DA_CHAVE, paraBase64(nova));
+    return nova;
+  })().catch((erro) => {
+    chaveDaSessao = null;
+    throw erro;
+  });
+  return chaveDaSessao;
+}
 
 const armazenamentoDaSessao = {
   async getItem(chave: string): Promise<string | null> {
-    const [guardado, chaveAes] = await Promise.all([
-      AsyncStorage.getItem(chave),
-      SecureStore.getItemAsync(nomeDaChave(chave)),
-    ]);
-    if (!guardado || !chaveAes) return null;
+    const guardado = await AsyncStorage.getItem(chave);
+    if (!guardado) return null;
     try {
       const bytes = deBase64(guardado);
-      const aberto = gcm(deBase64(chaveAes), bytes.subarray(0, 12)).decrypt(bytes.subarray(12));
+      const aberto = gcm(await chaveAes(), bytes.subarray(0, 12)).decrypt(bytes.subarray(12));
       return deUtf8(aberto);
     } catch {
       return null; // chave trocada ou dado corrompido: pede login de novo
     }
   },
   async setItem(chave: string, valor: string): Promise<void> {
-    const chaveAes = Crypto.getRandomBytes(32);
     const iv = Crypto.getRandomBytes(12);
-    const cifrado = gcm(chaveAes, iv).encrypt(utf8(valor));
+    const cifrado = gcm(await chaveAes(), iv).encrypt(utf8(valor));
     const pacote = new Uint8Array(12 + cifrado.length);
     pacote.set(iv);
     pacote.set(cifrado, 12);
-    await SecureStore.setItemAsync(nomeDaChave(chave), paraBase64(chaveAes));
     await AsyncStorage.setItem(chave, paraBase64(pacote));
   },
   async removeItem(chave: string): Promise<void> {
-    await Promise.all([AsyncStorage.removeItem(chave), SecureStore.deleteItemAsync(nomeDaChave(chave))]);
+    await AsyncStorage.removeItem(chave);
   },
 };
 

@@ -17,7 +17,7 @@ function Telas() {
   const logado = Boolean(sessao);
 
   return (
-    <ProvedorExames codigo={identidade?.codigo ?? null}>
+    <ProvedorExames usuario={sessao?.user.id ?? null} codigo={identidade?.codigo ?? null}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={logado}>
           <Stack.Screen name="index" />

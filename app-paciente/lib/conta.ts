@@ -72,8 +72,12 @@ export async function trocarSenha(nova: string): Promise<void> {
   if (error) throw traduzir(error, 'Não foi possível trocar a senha agora. Tente de novo.');
 }
 
+/** Sai e invalida o login também no servidor. Lança erro se não deu (ex.: sem internet). */
 export async function sair(): Promise<void> {
-  await supabase.auth.signOut({ scope: 'local' });
+  const { error } = await supabase.auth.signOut({ scope: 'global' });
+  if (!error) return;
+  const local = await supabase.auth.signOut({ scope: 'local' });
+  if (local.error) throw new Error('Sem conexão: não foi possível sair agora. Tente de novo com internet.');
 }
 
 /**

@@ -40,17 +40,54 @@ export function arquivoDoExame(id: string): string {
   return `${FileSystem.documentDirectory}laudo_${id.replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`;
 }
 
+/** O arquivo existe e não está vazio. */
+export async function arquivoValido(uri: string | undefined): Promise<boolean> {
+  if (!uri || !uri.startsWith('file')) return false;
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists && !info.isDirectory && (info.size ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Confere se o arquivo começa como PDF ("%PDF-"); página de erro com status 200 não passa. */
+export async function pareceUmPdf(uri: string): Promise<boolean> {
+  try {
+    const inicio = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64, position: 0, length: 5 });
+    return inicio === 'JVBERi0='; // "%PDF-" em base64
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Baixa um PDF para `destino` sem deixar arquivo pela metade: baixa num temporário, confere
+ * (status 200, não vazio, começa com %PDF-) e só então move. Lança erro se não deu.
+ */
+export async function baixarPdf(url: string, destino: string, cabecalhos?: Record<string, string>): Promise<string> {
+  const temporario = `${destino}.baixando`;
+  try {
+    const { status } = await FileSystem.downloadAsync(url, temporario, cabecalhos ? { headers: cabecalhos } : undefined);
+    if (status !== 200 || !(await arquivoValido(temporario)) || !(await pareceUmPdf(temporario))) {
+      throw new Error('Não foi possível baixar o PDF.');
+    }
+    await FileSystem.deleteAsync(destino, { idempotent: true });
+    await FileSystem.moveAsync({ from: temporario, to: destino });
+    return destino;
+  } catch (erro) {
+    await FileSystem.deleteAsync(temporario, { idempotent: true }).catch(() => undefined);
+    throw erro instanceof Error && erro.message === 'Não foi possível baixar o PDF.'
+      ? erro
+      : new Error('Não foi possível baixar o PDF. Confira a internet e o espaço livre.');
+  }
+}
+
 /** Baixa o PDF de um exame da caixa para o celular. */
 async function baixarPdfDaCaixa(id: string): Promise<string> {
   const { url } = await chamarApi<{ url?: unknown }>('/api/caixa/laudo-link', { exameId: id });
   if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error('Resposta inválida do servidor.');
-  const destino = arquivoDoExame(id);
-  const { status, uri } = await FileSystem.downloadAsync(url, destino);
-  if (status !== 200) {
-    await FileSystem.deleteAsync(uri, { idempotent: true });
-    throw new Error('Não foi possível baixar o PDF.');
-  }
-  return uri;
+  return baixarPdf(url, arquivoDoExame(id));
 }
 
 /** Recebe um exame da caixa: baixa o PDF (se tem) e devolve o exame pronto para guardar. */
@@ -66,21 +103,12 @@ export async function confirmarRecebidos(ids: string[]): Promise<void> {
   }
 }
 
-async function arquivoExiste(uri: string | undefined): Promise<boolean> {
-  if (!uri || !uri.startsWith('file')) return false;
-  try {
-    return (await FileSystem.getInfoAsync(uri)).exists;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Garante uma cópia do PDF no celular e devolve o caminho local (file://).
  * Exame ainda na caixa: baixa por link de 5 minutos. Exame antigo (URL pública): tenta baixar.
  */
 export async function garantirPdfLocal(exame: Exame): Promise<string> {
-  if (await arquivoExiste(exame.uri)) return exame.uri as string;
+  if (await arquivoValido(exame.uri)) return exame.uri as string;
   if (exame.origem === 'proprio') throw new Error('O arquivo deste PDF não está mais neste celular. Restaure o backup do Drive.');
 
   if (exame.doCodigo) {
@@ -95,9 +123,11 @@ export async function garantirPdfLocal(exame: Exame): Promise<string> {
     }
   }
   if (exame.uri && exame.uri.startsWith('https://')) {
-    const { status, uri } = await FileSystem.downloadAsync(exame.uri, arquivoDoExame(exame.id));
-    if (status === 200) return uri;
-    await FileSystem.deleteAsync(uri, { idempotent: true });
+    try {
+      return await baixarPdf(exame.uri, arquivoDoExame(exame.id));
+    } catch {
+      // a URL antiga não responde mais
+    }
   }
   throw new Error('O PDF deste exame não está mais disponível. Peça ao laboratório para reenviar.');
 }

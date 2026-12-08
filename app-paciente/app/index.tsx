@@ -33,7 +33,8 @@ import { cor, fonte, raio } from '../lib/tema';
 
 export default function TelaInicial() {
   const { identidade, erroAoLigar, tentarLigarDeNovo } = useConta();
-  const { exames, carregando, backup, sincronizar, gravarExames, adicionarExame, esconderDoCelular } = useExames();
+  const { exames, carregando, backup, deOutraConta, sincronizar, gravarExames, adicionarExame, esconderDoCelular, apagarTudoDoCelular } =
+    useExames();
   const [abaAtiva, setAbaAtiva] = useState('Todos');
   const [atualizando, setAtualizando] = useState(false);
   const [processandoId, setProcessandoId] = useState<string | null>(null);
@@ -143,7 +144,7 @@ export default function TelaInicial() {
       { text: 'Laboratorial', onPress: () => anexar('Laboratoriais') },
       { text: 'Imagem', onPress: () => anexar('Imagem') },
       { text: 'Outro', onPress: () => anexar('Outros') },
-    ]);
+    ], { cancelable: true });
   };
 
   const semBackup = !carregando && faltaBackup(exames, backup);
@@ -196,6 +197,23 @@ export default function TelaInicial() {
         refreshControl={<RefreshControl refreshing={atualizando} onRefresh={atualizarManual} colors={[cor.verde]} tintColor={cor.verde} />}
         ListHeaderComponent={
           <View>
+            {deOutraConta ? (
+              <View style={[styles.aviso, styles.avisoErro, styles.avisoColuna]}>
+                <Text style={styles.avisoTextoErro}>
+                  Os exames guardados neste celular são de outra conta, que saiu sem apagá-los. Eles ficam escondidos.
+                </Text>
+                <Botao
+                  titulo="Apagar os exames da outra conta"
+                  tipo="contorno"
+                  onPress={() =>
+                    Alert.alert('Apagar deste celular?', 'Os exames da outra conta saem deste celular (o backup dela no Drive continua).', [
+                      { text: 'Cancelar', style: 'cancel' },
+                      { text: 'Apagar', style: 'destructive', onPress: () => apagarTudoDoCelular().catch(() => undefined) },
+                    ])
+                  }
+                />
+              </View>
+            ) : null}
             {erroAoLigar ? (
               <Pressable onPress={tentarLigarDeNovo} style={[styles.aviso, styles.avisoErro]} accessibilityRole="button">
                 <Text style={styles.avisoTextoErro}>{erroAoLigar} Toque para tentar de novo.</Text>
@@ -312,6 +330,7 @@ const styles = StyleSheet.create({
     backgroundColor: cor.alertaFundo,
   },
   avisoErro: { backgroundColor: '#FBEAE8' },
+  avisoColuna: { flexDirection: 'column', alignItems: 'stretch' },
   avisoTexto: { flex: 1, fontFamily: fonte.medio, fontSize: 14, lineHeight: 20, color: cor.alertaTinta },
   avisoTextoErro: { flex: 1, fontFamily: fonte.medio, fontSize: 14, lineHeight: 20, color: cor.erro },
   acoes: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 16 },

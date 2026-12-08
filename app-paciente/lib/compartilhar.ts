@@ -17,6 +17,7 @@ import { supabase } from './supabase';
 // página dele decifra no navegador. Formato em docs/SEGURANCA-BANCO.md (fase 3).
 
 const LIMITE_PACOTE = 19 * 1024 * 1024; // o bucket aceita até 20 MB
+const TRINTA_MINUTOS = 30 * 60 * 1000;
 
 export type Compartilhamento = {
   id: string;
@@ -41,6 +42,7 @@ export async function compartilhar(exames: Exame[], aoProgredir?: (etapa: string
     let pdf: string | null = null;
     if (exame.uri?.startsWith('file')) {
       pdf = await FileSystem.readAsStringAsync(exame.uri, { encoding: FileSystem.EncodingType.Base64 }).catch(() => null);
+      if (pdf === null) throw new Error(`Não foi possível ler o PDF de "${exame.nome}". Abra-o uma vez e tente de novo.`);
     }
     tamanho += (pdf?.length ?? 0) + 2048;
     if (tamanho > LIMITE_PACOTE) throw new Error('Os exames escolhidos passam de 19 MB. Escolha menos exames.');
@@ -81,7 +83,10 @@ export async function compartilhar(exames: Exame[], aoProgredir?: (etapa: string
       await encerrarCompartilhamento(criado.id).catch(() => undefined);
       throw new Error('Não foi possível enviar os exames agora. Confira a internet e tente de novo.');
     }
-    return { id: criado.id, codigo, expiraEm: Date.parse(criado.expiraEm) };
+    // Conta o prazo pelo relógio deste celular (pode estar adiantado ou atrasado em relação ao servidor).
+    const restante = Date.parse(criado.expiraEm) - Date.now();
+    const prazo = Number.isFinite(restante) && restante > 0 ? Math.min(restante, TRINTA_MINUTOS) : TRINTA_MINUTOS;
+    return { id: criado.id, codigo, expiraEm: Date.now() + prazo };
   } finally {
     await FileSystem.deleteAsync(arquivo, { idempotent: true });
   }

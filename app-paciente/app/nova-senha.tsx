@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import Botao from '../components/Botao';
@@ -17,12 +17,15 @@ export default function TelaNovaSenha() {
   const [ocupado, setOcupado] = useState(true);
   const [aviso, setAviso] = useState('');
 
+  const linkUsado = useRef('');
   useEffect(() => {
+    if (typeof code === 'string' && linkUsado.current === code) return; // o código do link só vale uma vez
     if (typeof code !== 'string' || !code) {
       setAviso('Abra esta tela pelo link do e-mail "nova senha".');
       setOcupado(false);
       return;
     }
+    linkUsado.current = code;
     entrarPeloLink(code)
       .then(() => setPronto(true))
       .catch((e: Error) => setAviso(e.message))

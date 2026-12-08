@@ -5,11 +5,13 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { AppState } from 'react-native';
 
 import { juntarRecebidos, planoDaCaixa } from '../lib/caixa';
-import { buscarPendentes, confirmarRecebidos, Exame, garantirPdfLocal, receberDaCaixa } from '../lib/exames';
+import { arquivoValido, buscarPendentes, confirmarRecebidos, Exame, garantirPdfLocal, receberDaCaixa } from '../lib/exames';
 import { CHAVE_APAGADOS, CHAVE_EXAMES, lerLista, normalizarLocal } from '../lib/listaLocal';
 
 const INTERVALO_ATUALIZACAO = 60_000; // sem Realtime: o app pergunta ao servidor de tempos em tempos
 const CHAVE_BACKUP = '@ultimo_backup';
+// Conta dona da lista deste celular: outra conta não vê nem mexe nos exames de quem saiu.
+const CHAVE_DONO = '@dono_dos_exames';
 
 export type InfoBackup = { em: number; ids: string[] } | null;
 
@@ -43,11 +45,14 @@ type EstadoExames = {
   exames: Exame[];
   carregando: boolean;
   backup: InfoBackup;
+  /** Os exames deste celular são de outra conta (alguém saiu mantendo os dados). */
+  deOutraConta: boolean;
+  idsRemovidos: () => string[];
   sincronizar: (avisarNovos: boolean) => Promise<void>;
   gravarExames: (atualizar: (lista: Exame[]) => Exame[]) => void;
   adicionarExame: (exame: Exame) => Promise<void>;
   juntarDoBackup: (restaurados: Exame[]) => Promise<void>;
-  marcarBackup: () => Promise<void>;
+  marcarBackup: (ids: string[]) => Promise<void>;
   esconderDoCelular: (item: Exame) => Promise<boolean>;
   apagarTudoDoCelular: () => Promise<void>;
 };
@@ -59,8 +64,17 @@ const Contexto = createContext<EstadoExames | null>(null);
  * ao abrir, ao voltar para o app e a cada minuto: baixa o que chegou, guarda e confirma; depois da
  * confirmação o servidor apaga a cópia dele.
  */
-export function ProvedorExames({ codigo, children }: { codigo: string | null; children: React.ReactNode }) {
+export function ProvedorExames({
+  usuario,
+  codigo,
+  children,
+}: {
+  usuario: string | null;
+  codigo: string | null;
+  children: React.ReactNode;
+}) {
   const [exames, setExames] = useState<Exame[]>([]);
+  const [dono, setDono] = useState<string | null | undefined>(undefined); // undefined: ainda lendo
   const [carregando, setCarregando] = useState(true);
   const [backup, setBackup] = useState<InfoBackup>(null);
 
@@ -71,12 +85,17 @@ export function ProvedorExames({ codigo, children }: { codigo: string | null; ch
   const codigoRef = useRef<string | null>(codigo);
   const carregouRef = useRef(false);
   const filaRef = useRef<Promise<void>>(Promise.resolve());
+  const geracaoRef = useRef(0); // muda quando a lista é apagada: sincronização antiga não grava mais
+
+  const deOutraConta = Boolean(usuario && dono && dono !== usuario);
+  // Só sincroniza quando a lista é desta conta.
+  const codigoUtil = deOutraConta || dono === undefined ? null : codigo;
 
   /** Grava a lista. Só depois de gravada o app confirma o recebimento ao servidor. */
   const salvarLista = useCallback(async (nova: Exame[]) => {
+    await AsyncStorage.setItem(CHAVE_EXAMES, JSON.stringify(nova));
     examesRef.current = nova;
     setExames(nova);
-    await AsyncStorage.setItem(CHAVE_EXAMES, JSON.stringify(nova));
   }, []);
 
   const gravarExames = useCallback(
@@ -89,17 +108,28 @@ export function ProvedorExames({ codigo, children }: { codigo: string | null; ch
   const sincronizarAgora = useCallback(
     async (avisarNovos: boolean) => {
       if (!codigoRef.current || !carregouRef.current) return;
-      const { baixar, soConfirmar } = planoDaCaixa(await buscarPendentes(), examesRef.current, apagadosRef.current);
+      const geracao = geracaoRef.current;
+      const pendentes = await buscarPendentes();
+
+      // Só confirma o que está mesmo no celular: arquivo apagado pelo sistema não conta.
+      const ids = new Set(pendentes.map((p) => String(p.id)));
+      const conferidos = await Promise.all(
+        examesRef.current.map(async (e) => (ids.has(e.id) && !(await arquivoValido(e.uri)) ? { ...e, uri: undefined } : e)),
+      );
+      const { baixar, soConfirmar } = planoDaCaixa(pendentes, conferidos, apagadosRef.current);
 
       const recebidos: Exame[] = [];
       for (const pendente of baixar) {
         try {
           recebidos.push(await receberDaCaixa(pendente));
         } catch (erro) {
-          console.warn('Exame fica na caixa para a próxima vez:', erro);
+          // Só a mensagem: o erro do download pode trazer o link assinado.
+          console.warn('Exame fica na caixa para a próxima vez:', erro instanceof Error ? erro.message : 'erro');
         }
       }
+      if (geracao !== geracaoRef.current) return; // a lista foi apagada no meio
       if (recebidos.length > 0) await salvarLista(juntarRecebidos(examesRef.current, recebidos));
+      if (geracao !== geracaoRef.current) return;
 
       const confirmar = [...soConfirmar, ...recebidos.map((r) => r.id)];
       if (confirmar.length > 0) await confirmarRecebidos(confirmar);
@@ -138,6 +168,7 @@ export function ProvedorExames({ codigo, children }: { codigo: string | null; ch
   useEffect(() => {
     (async () => {
       Notifications.requestPermissionsAsync().catch(() => undefined);
+      setDono(await AsyncStorage.getItem(CHAVE_DONO));
       apagadosRef.current = (await lerLista<unknown[]>(CHAVE_APAGADOS, [])).map(String);
       setBackup(await lerLista<InfoBackup>(CHAVE_BACKUP, null));
       const locais = (await lerLista<unknown[]>(CHAVE_EXAMES, [])).map(normalizarLocal);
@@ -150,10 +181,19 @@ export function ProvedorExames({ codigo, children }: { codigo: string | null; ch
     })();
   }, [baixarLaudosAntigos, sincronizar]);
 
+  // Lista sem dono (app 2.0.0 ou primeira conta): passa a ser da conta que entrou.
+  useEffect(() => {
+    if (usuario && dono === null) {
+      AsyncStorage.setItem(CHAVE_DONO, usuario)
+        .then(() => setDono(usuario))
+        .catch(() => undefined);
+    }
+  }, [usuario, dono]);
+
   // Com a conta pronta: olha a caixa agora, ao voltar para o app e a cada minuto.
   useEffect(() => {
-    codigoRef.current = codigo;
-    if (!codigo) return;
+    codigoRef.current = codigoUtil;
+    if (!codigoUtil) return;
     sincronizar(examesRef.current.length > 0);
     const assinatura = AppState.addEventListener('change', (estado) => {
       if (estado === 'active') sincronizar(true);
@@ -165,7 +205,7 @@ export function ProvedorExames({ codigo, children }: { codigo: string | null; ch
       assinatura.remove();
       clearInterval(relogio);
     };
-  }, [codigo, sincronizar]);
+  }, [codigoUtil, sincronizar]);
 
   const adicionarExame = useCallback(
     async (exame: Exame) => {
@@ -185,8 +225,9 @@ export function ProvedorExames({ codigo, children }: { codigo: string | null; ch
     [salvarLista],
   );
 
-  const marcarBackup = useCallback(async () => {
-    const info = { em: Date.now(), ids: examesRef.current.map((e) => e.id) };
+  /** Marca como copiados só os exames que foram no backup (não os que chegaram durante o envio). */
+  const marcarBackup = useCallback(async (ids: string[]) => {
+    const info = { em: Date.now(), ids };
     setBackup(info);
     await AsyncStorage.setItem(CHAVE_BACKUP, JSON.stringify(info));
   }, []);
@@ -210,25 +251,36 @@ export function ProvedorExames({ codigo, children }: { codigo: string | null; ch
     [salvarLista],
   );
 
-  /** Para quando a pessoa sai e não quer deixar os exames neste celular. */
-  const apagarTudoDoCelular = useCallback(async () => {
-    const antigos = examesRef.current;
-    await salvarLista([]);
-    apagadosRef.current = [];
-    await AsyncStorage.multiRemove([CHAVE_APAGADOS, CHAVE_BACKUP]);
-    setBackup(null);
-    for (const exame of antigos) {
-      if (exame.uri?.startsWith('file')) await FileSystem.deleteAsync(exame.uri, { idempotent: true }).catch(() => undefined);
-    }
+  /** Apaga a lista e os PDFs deste celular (ao sair, ou se são de outra conta). Passa pela fila. */
+  const apagarTudoDoCelular = useCallback(() => {
+    geracaoRef.current += 1;
+    const apagar = async () => {
+      const antigos = examesRef.current;
+      await salvarLista([]);
+      apagadosRef.current = [];
+      await AsyncStorage.multiRemove([CHAVE_APAGADOS, CHAVE_BACKUP, CHAVE_DONO]);
+      setBackup(null);
+      setDono(null);
+      for (const exame of antigos) {
+        if (exame.uri?.startsWith('file')) await FileSystem.deleteAsync(exame.uri, { idempotent: true }).catch(() => undefined);
+      }
+    };
+    const proxima = filaRef.current.then(apagar);
+    filaRef.current = proxima.catch(() => undefined);
+    return proxima;
   }, [salvarLista]);
+
+  const idsRemovidos = useCallback(() => [...apagadosRef.current], []);
 
   return React.createElement(
     Contexto.Provider,
     {
       value: {
-        exames,
-        carregando,
+        exames: deOutraConta ? [] : exames,
+        carregando: carregando || dono === undefined,
         backup,
+        deOutraConta,
+        idsRemovidos,
         sincronizar,
         gravarExames,
         adicionarExame,
