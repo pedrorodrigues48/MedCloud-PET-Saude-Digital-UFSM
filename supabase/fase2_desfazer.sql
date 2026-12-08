@@ -31,7 +31,9 @@ update public.exames
 commit;
 
 -- PARTE B: desfaz o passo 1 (fase2_1_preparar.sql). Volta às regras do fim da fase 1.
--- Descomente e rode só se precisar.
+-- Descomente e rode só se precisar. Se a fase 3.2 foi aplicada, rode antes
+-- supabase/fase3_2_desfazer.sql (o "drop schema medcloud cascade" levaria a coluna
+-- contas_paciente.paciente_hash, que depende de medcloud.hash_codigo).
 --
 -- begin;
 -- drop policy if exists "leitura antiga so id de 6 digitos" on public.exames;

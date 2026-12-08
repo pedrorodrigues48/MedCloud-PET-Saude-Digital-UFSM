@@ -2,7 +2,8 @@
 --
 -- Regra (LGPD, decisão de 08/12/2026): o servidor NÃO guarda exames. Ele só os segura em trânsito:
 --   (a) exame do laboratório fica até o app do paciente baixar e confirmar (aí a linha e o PDF são
---       apagados), com limite de 30 dias para exame de código novo;
+--       apagados), com limite de 30 dias para exame de código ligado a uma conta (o limite para
+--       quem ainda usa o app 2.0.0, sem conta, liga junto com o fechamento do app antigo);
 --   (b) compartilhamento com o médico existe só por 30 minutos.
 -- Os exames ficam no celular do paciente e no Google Drive dele.
 --
@@ -24,12 +25,15 @@
 --     banco já vê os exames pendentes, que estão ao lado. Cifrar com uma chave fora do banco
 --     (variável da Vercel) cria mais um segredo para a equipe manter; se ele se perder, ninguém
 --     recupera o código;
+--   * o que isso expõe a quem lê o banco (chave secreta, SQL Editor, backup): a ligação e-mail ->
+--     código -> exames pendentes, ou seja, deixa de ser pseudônimo. Está no aviso de privacidade;
 --   * o que limita o estrago: só o dono lê a linha (RLS); o servidor só tem exames em trânsito
 --     (máx. 30 dias); o backup semanal é cifrado (age); trocar_meu_codigo() troca um código vazado;
 --     e, quando o app 2.0.0 sair de uso, fechar exames_do_paciente(codigo) para anon faz do código
 --     só um endereço (ver docs/SEGURANCA-BANCO.md).
 --
--- Não muda nada para o app 2.0.0 (sem conta): exames_do_paciente(codigo) e liberar_laudo seguem iguais.
+-- Não muda nada para o app 2.0.0 (sem conta): exames_do_paciente(codigo) e liberar_laudo seguem iguais,
+-- e os exames de código sem conta não entram no limite de 30 dias (ver medcloud.config).
 -- Pré-requisitos: fase2_1_preparar.sql e fase3_1_papel_laboratorio.sql aplicados.
 -- Rodar no SQL Editor do Supabase. Tudo numa transação: ou aplica tudo, ou nada.
 -- Para desfazer: supabase/fase3_2_desfazer.sql
@@ -53,7 +57,7 @@ $$;
 
 create table if not exists public.contas_paciente (
   usuario_id uuid primary key references auth.users (id) on delete cascade,
-  codigo text not null unique check (codigo ~ '^[0-9A-HJKMNP-TV-Z]{28}$'),
+  codigo text not null check (codigo ~ '^[0-9A-HJKMNP-TV-Z]{28}$'),
   paciente_hash text generated always as (medcloud.hash_codigo(codigo)) stored unique,
   criado_em timestamptz not null default now()
 );
@@ -86,12 +90,14 @@ create table if not exists medcloud.arquivos_para_apagar (
 create table if not exists medcloud.compartilhamentos (
   id uuid primary key default gen_random_uuid(),
   usuario_id uuid not null references auth.users (id) on delete cascade,
-  busca_hash text not null unique,          -- SHA-256 do identificador de busca (nunca o código)
+  busca_hash text not null,                 -- SHA-256 do identificador de busca (nunca o código)
   caminho text not null unique,             -- arquivo cifrado no bucket compartilhamentos
   criado_em timestamptz not null default now(),
   expira_em timestamptz not null,
   leituras integer not null default 0
 );
+-- Sem "unique" de propósito: um erro de chave duplicada contaria a quem tenta que o código existe.
+create index if not exists compartilhamentos_busca_idx on medcloud.compartilhamentos (busca_hash);
 create index if not exists compartilhamentos_usuario_idx on medcloud.compartilhamentos (usuario_id);
 create index if not exists compartilhamentos_expira_idx on medcloud.compartilhamentos (expira_em);
 
@@ -104,6 +110,7 @@ create table if not exists medcloud.eventos_compartilhamento (
   em timestamptz not null default now()
 );
 create index if not exists eventos_compartilhamento_usuario_idx on medcloud.eventos_compartilhamento (usuario_id, em);
+create index if not exists eventos_compartilhamento_em_idx on medcloud.eventos_compartilhamento (em);
 
 -- Tentativas erradas de abrir compartilhamento, por origem (hash do IP, feito pela API). Guardado 1 dia.
 create table if not exists medcloud.tentativas_compartilhamento (
@@ -111,11 +118,29 @@ create table if not exists medcloud.tentativas_compartilhamento (
   em timestamptz not null default now()
 );
 create index if not exists tentativas_compartilhamento_idx on medcloud.tentativas_compartilhamento (origem, em);
+create index if not exists tentativas_compartilhamento_em_idx on medcloud.tentativas_compartilhamento (em);
+
+-- Códigos que saíram de uma conta (trocados ou de conta apagada). Ninguém liga de novo: o
+-- laboratório ainda pode mandar exame para eles, e quem soubesse o código receberia.
+create table if not exists medcloud.codigos_aposentados (
+  paciente_hash text primary key,
+  desde timestamptz not null default now()
+);
+
+-- Para a limpeza e para apagar a conta.
+create index if not exists acessos_laudo_paciente_hash_idx on medcloud.acessos_laudo (paciente_hash);
+create index if not exists exames_codigo_novo_criado_idx on public.exames (created_at) where paciente_hash is not null;
+
+-- Limite de 30 dias também para exame de código SEM conta (app 2.0.0). Desligado até o app antigo
+-- sair de uso: quem usa o 2.0.0 lê os exames do servidor e nunca confirma o recebimento.
+insert into medcloud.config (chave, valor) values ('limite_30_dias_sem_conta', false)
+  on conflict (chave) do nothing;
 
 alter table medcloud.arquivos_para_apagar enable row level security;
 alter table medcloud.compartilhamentos enable row level security;
 alter table medcloud.eventos_compartilhamento enable row level security;
 alter table medcloud.tentativas_compartilhamento enable row level security;
+alter table medcloud.codigos_aposentados enable row level security;
 
 -- 3) Bucket privado para os pacotes cifrados. Sem regra de storage: só links assinados pela API.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -158,7 +183,7 @@ as $$
 declare
   v_usuario uuid := (select auth.uid());
 begin
-  if v_usuario is null then
+  if v_usuario is null or coalesce(((select auth.jwt()) ->> 'is_anonymous')::boolean, false) then
     raise exception 'nao_logado';
   end if;
   if ((select auth.jwt()) -> 'app_metadata' ->> 'papel') = 'laboratorio' then
@@ -166,6 +191,35 @@ begin
   end if;
   return v_usuario;
 end
+$$;
+
+-- Qualquer compartilhamento apagado (encerrado, vencido, conta apagada, login apagado no painel)
+-- manda o arquivo cifrado para a fila.
+create or replace function medcloud.compartilhamento_apagado()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform medcloud.agendar_apagar('compartilhamentos', old.caminho);
+  return old;
+end
+$$;
+
+drop trigger if exists compartilhamento_apagado on medcloud.compartilhamentos;
+create trigger compartilhamento_apagado
+  before delete on medcloud.compartilhamentos
+  for each row execute function medcloud.compartilhamento_apagado();
+
+create or replace function medcloud.codigo_aposentado(p_codigo_normalizado text)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (select 1 from medcloud.codigos_aposentados a
+                  where a.paciente_hash = medcloud.hash_codigo(p_codigo_normalizado))
 $$;
 
 -- 5) Funções do paciente logado (chave publicável + login) ---------------------------------------
@@ -191,9 +245,17 @@ begin
   if v_codigo is null then
     raise exception 'codigo_invalido';
   end if;
+  if medcloud.codigo_aposentado(v_codigo) then
+    raise exception 'codigo_ja_vinculado';
+  end if;
   begin
     insert into public.contas_paciente (usuario_id, codigo) values (v_usuario, v_codigo);
   exception when unique_violation then
+    -- Duas chamadas ao mesmo tempo da mesma conta: a outra já ligou.
+    select c.codigo into v_atual from public.contas_paciente c where c.usuario_id = v_usuario;
+    if v_atual is not null then
+      return v_atual;
+    end if;
     raise exception 'codigo_ja_vinculado';
   end;
   return v_codigo;
@@ -220,7 +282,8 @@ begin
   if v_hash_antigo is null then
     raise exception 'sem_conta';
   end if;
-  if exists (select 1 from public.exames e where e.paciente_hash = medcloud.hash_codigo(v_novo)) then
+  if medcloud.codigo_aposentado(v_novo)
+     or exists (select 1 from public.exames e where e.paciente_hash = medcloud.hash_codigo(v_novo)) then
     raise exception 'codigo_ja_vinculado';
   end if;
   begin
@@ -229,6 +292,7 @@ begin
     raise exception 'codigo_ja_vinculado';
   end;
   update public.exames set paciente_hash = medcloud.hash_codigo(v_novo) where paciente_hash = v_hash_antigo;
+  insert into medcloud.codigos_aposentados (paciente_hash) values (v_hash_antigo) on conflict do nothing;
   return v_novo;
 end
 $$;
@@ -342,7 +406,9 @@ declare
   v_caminho text := gen_random_uuid()::text || '.bin';
   v_expira timestamptz := now() + interval '30 minutes';
 begin
-  if medcloud.meu_paciente_hash() is null then
+  -- Trava a linha da conta: duas chamadas ao mesmo tempo não passam juntas do limite.
+  perform 1 from public.contas_paciente c where c.usuario_id = v_usuario for update;
+  if not found then
     raise exception 'sem_conta';
   end if;
   if p_busca is null or p_busca !~ '^[0-9a-f]{64}$' then
@@ -385,7 +451,10 @@ begin
   end if;
   insert into medcloud.eventos_compartilhamento (usuario_id, compartilhamento_id, evento)
   values (v_usuario, p_id, 'encerrado');
-  return query select medcloud.agendar_apagar('compartilhamentos', v_caminho), 'compartilhamentos'::text, v_caminho;
+  -- O gatilho compartilhamento_apagado já pôs o arquivo na fila.
+  return query select a.id, a.bucket, a.caminho
+                 from medcloud.arquivos_para_apagar a
+                where a.bucket = 'compartilhamentos' and a.caminho = v_caminho;
 end
 $$;
 
@@ -427,12 +496,9 @@ begin
       perform medcloud.agendar_apagar('laudos', v_caminho);
     end loop;
     delete from medcloud.acessos_laudo a where a.paciente_hash = v_hash;
+    insert into medcloud.codigos_aposentados (paciente_hash) values (v_hash) on conflict do nothing;
   end if;
-  for v_caminho in
-    delete from medcloud.compartilhamentos c where c.usuario_id = v_usuario returning c.caminho
-  loop
-    perform medcloud.agendar_apagar('compartilhamentos', v_caminho);
-  end loop;
+  delete from medcloud.compartilhamentos c where c.usuario_id = v_usuario;  -- o gatilho põe na fila
   delete from medcloud.eventos_compartilhamento ev where ev.usuario_id = v_usuario;
   delete from public.contas_paciente c where c.usuario_id = v_usuario;
   return v_usuario;
@@ -455,6 +521,12 @@ declare
   v_origem text := left(coalesce(p_origem, ''), 128);
   v_comp medcloud.compartilhamentos%rowtype;
 begin
+  if length(v_origem) < 8 then
+    raise exception 'origem_invalida';  -- a API sempre manda; vazio juntaria todo mundo num balde só
+  end if;
+  -- Uma tentativa por vez de cada origem: rajadas paralelas não passam do limite.
+  perform pg_advisory_xact_lock(hashtextextended('medcloud.abrir:' || v_origem, 0));
+
   if (select count(*) from medcloud.tentativas_compartilhamento t
        where t.origem = v_origem and t.em > now() - interval '15 minutes') >= 20 then
     return query select 'bloqueado'::text, null::text, null::timestamptz;
@@ -464,7 +536,10 @@ begin
   if p_busca ~ '^[0-9a-f]{64}$' then
     update medcloud.compartilhamentos c
        set leituras = c.leituras + 1
-     where c.busca_hash = medcloud.hash_codigo(p_busca) and c.expira_em > now() and c.leituras < 50
+     where c.id = (select c2.id from medcloud.compartilhamentos c2
+                    where c2.busca_hash = medcloud.hash_codigo(p_busca) and c2.expira_em > now() and c2.leituras < 50
+                    order by c2.criado_em
+                    limit 1)
     returning * into v_comp;
   end if;
 
@@ -493,18 +568,21 @@ declare
   v_compartilhamentos integer := 0;
   v_exames integer := 0;
 begin
-  for v_caminho in
-    delete from medcloud.compartilhamentos c where c.expira_em <= now() returning c.caminho
-  loop
-    perform medcloud.agendar_apagar('compartilhamentos', v_caminho);
-    v_compartilhamentos := v_compartilhamentos + 1;
-  end loop;
+  with vencidos as (
+    delete from medcloud.compartilhamentos c where c.expira_em <= now() returning 1  -- o gatilho põe na fila
+  )
+  select count(*) into v_compartilhamentos from vencidos;
 
-  -- Limite de 30 dias para exame de código novo que ninguém confirmou (ID antigo: fica como está).
+  -- Limite de 30 dias para exame de código ligado a uma conta (ou aposentado). Código sem conta
+  -- (app 2.0.0) só quando medcloud.config 'limite_30_dias_sem_conta' for ligado. ID antigo: fica.
+  -- Sem data (created_at nulo): fica, para não apagar o que não se sabe quando chegou.
   for v_caminho in
     delete from public.exames e
      where e.paciente_hash is not null
-       and coalesce(e.created_at::timestamptz, '-infinity'::timestamptz) < now() - interval '30 days'
+       and e.created_at::timestamptz < now() - interval '30 days'
+       and (exists (select 1 from public.contas_paciente c where c.paciente_hash = e.paciente_hash)
+            or exists (select 1 from medcloud.codigos_aposentados a where a.paciente_hash = e.paciente_hash)
+            or coalesce((select cf.valor from medcloud.config cf where cf.chave = 'limite_30_dias_sem_conta'), false))
     returning medcloud.caminho_laudo(e.url_laudo::text)
   loop
     perform medcloud.agendar_apagar('laudos', v_caminho);

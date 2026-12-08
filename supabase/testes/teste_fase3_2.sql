@@ -11,6 +11,8 @@ delete from medcloud.arquivos_para_apagar;
 delete from medcloud.compartilhamentos;
 delete from medcloud.eventos_compartilhamento;
 delete from medcloud.tentativas_compartilhamento;
+delete from medcloud.codigos_aposentados;
+update medcloud.config set valor = false where chave = 'limite_30_dias_sem_conta';
 
 -- O laboratório envia: 2 exames para C1 (um com PDF), 1 para C2 (com PDF).
 begin;
@@ -106,9 +108,17 @@ select public.criar_compartilhamento(repeat('c', 64));
 select teste.espera_erro($$select * from public.criar_compartilhamento(repeat('d', 64))$$, 'limite_compartilhamentos');
 commit;
 
+-- Busca repetida não dá erro (um erro contaria que o código existe); o médico abre o mais antigo.
+create temp table mais_antigo as
+  select caminho from medcloud.compartilhamentos
+   where usuario_id = '00000000-0000-0000-0000-0000000000b1' and busca_hash = medcloud.hash_codigo(repeat('a', 64));
+grant select on mais_antigo to service_role;
 begin;
 select teste.entrar('authenticated', '00000000-0000-0000-0000-0000000000b2');
-select teste.espera_erro($$select * from public.criar_compartilhamento(repeat('a', 64))$$, 'duplicate key');
+select public.criar_compartilhamento(repeat('a', 64));
+select teste.entrar('service_role');
+select teste.igual((select caminho from public.abrir_compartilhamento(repeat('a', 64), 'origem-teste-0')),
+                   (select caminho from mais_antigo), 'abre o mais antigo');
 rollback;
 
 select teste.igual((select count(*) from medcloud.compartilhamentos where busca_hash = repeat('a', 64)), 0::bigint,
@@ -116,12 +126,12 @@ select teste.igual((select count(*) from medcloud.compartilhamentos where busca_
 
 begin;
 select teste.entrar('service_role');
-select teste.igual((select situacao from public.abrir_compartilhamento(repeat('a', 64), 'ip-1')), 'ok', 'médico abre');
-select teste.igual((select situacao from public.abrir_compartilhamento(repeat('e', 64), 'ip-1')), 'nao_encontrado', 'busca errada');
-select teste.igual((select situacao from public.abrir_compartilhamento('qualquer coisa', 'ip-1')), 'nao_encontrado', 'busca inválida');
-select public.abrir_compartilhamento(repeat('f', 64), 'ip-2') from generate_series(1, 20);
-select teste.igual((select situacao from public.abrir_compartilhamento(repeat('a', 64), 'ip-2')), 'bloqueado', 'bloqueia depois de 20 erros');
-select teste.igual((select situacao from public.abrir_compartilhamento(repeat('a', 64), 'ip-3')), 'ok', 'outra origem continua');
+select teste.igual((select situacao from public.abrir_compartilhamento(repeat('a', 64), 'origem-teste-1')), 'ok', 'médico abre');
+select teste.igual((select situacao from public.abrir_compartilhamento(repeat('e', 64), 'origem-teste-1')), 'nao_encontrado', 'busca errada');
+select teste.igual((select situacao from public.abrir_compartilhamento('qualquer coisa', 'origem-teste-1')), 'nao_encontrado', 'busca inválida');
+select public.abrir_compartilhamento(repeat('f', 64), 'origem-teste-2') from generate_series(1, 20);
+select teste.igual((select situacao from public.abrir_compartilhamento(repeat('a', 64), 'origem-teste-2')), 'bloqueado', 'bloqueia depois de 20 erros');
+select teste.igual((select situacao from public.abrir_compartilhamento(repeat('a', 64), 'origem-teste-3')), 'ok', 'outra origem continua');
 commit;
 
 begin;
@@ -152,15 +162,21 @@ update medcloud.compartilhamentos set expira_em = now() - interval '1 second'
  where busca_hash = medcloud.hash_codigo(repeat('b', 64));
 begin;
 select teste.entrar('service_role');
-select teste.igual((select situacao from public.abrir_compartilhamento(repeat('b', 64), 'ip-4')), 'nao_encontrado', 'vencido não abre');
+select teste.igual((select situacao from public.abrir_compartilhamento(repeat('b', 64), 'origem-teste-4')), 'nao_encontrado', 'vencido não abre');
 rollback;
 
 -- Exame de código novo com mais de 30 dias: a limpeza apaga e põe o PDF na fila. ID antigo fica.
 update public.exames set created_at = now() - interval '31 days' where url_laudo like '2222%';
+-- Código sem conta (app 2.0.0) com 31 dias: fica, até ligar o limite para quem não tem conta.
+begin;
+select teste.entrar('authenticated', '00000000-0000-0000-0000-00000000000a', '{"papel":"laboratorio"}');
+insert into public.exames (paciente_id, categoria) values ('EEEEEEEEEEEEEEEEEEEEEEEEEEEE', 'Lab');
+commit;
+update public.exames set created_at = now() - interval '31 days' where paciente_hash = medcloud.hash_codigo('EEEEEEEEEEEEEEEEEEEEEEEEEEEE');
 alter table public.exames disable trigger exames_antes_de_gravar;  -- o banco já recusa ID antigo novo
 insert into public.exames (paciente_id, categoria, created_at) values ('510004', 'Lab', now() - interval '400 days');
 alter table public.exames enable trigger exames_antes_de_gravar;
-insert into medcloud.tentativas_compartilhamento (origem, em) values ('ip-velho', now() - interval '2 days');
+insert into medcloud.tentativas_compartilhamento (origem, em) values ('origem-velha', now() - interval '2 days');
 
 begin;
 select teste.entrar('service_role');
@@ -173,7 +189,19 @@ select teste.igual(public.arquivos_apagados(array(select fila_id from public.arq
 select teste.igual((select count(*) from public.arquivos_para_apagar(100)), 2::bigint, 'sobram os pacotes');
 commit;
 select teste.igual((select count(*) from public.exames where paciente_id = '510004'), 1::bigint, 'ID antigo fica');
-select teste.igual((select count(*) from medcloud.tentativas_compartilhamento where origem = 'ip-velho'), 0::bigint, 'tentativas velhas somem');
+select teste.igual((select count(*) from medcloud.tentativas_compartilhamento where origem = 'origem-velha'), 0::bigint, 'tentativas velhas somem');
+select teste.igual((select count(*) from public.exames where paciente_hash = medcloud.hash_codigo('EEEEEEEEEEEEEEEEEEEEEEEEEEEE')),
+                   1::bigint, 'exame de código sem conta (app 2.0.0) fica');
+update medcloud.config set valor = true where chave = 'limite_30_dias_sem_conta';
+select teste.igual((public.limpar_expirados() ->> 'exames')::int, 1, 'com o limite ligado, sai também');
+update medcloud.config set valor = false where chave = 'limite_30_dias_sem_conta';
+
+-- Origem vazia não vale (juntaria todo mundo num balde só).
+begin;
+select teste.entrar('service_role');
+select teste.espera_erro($$select * from public.abrir_compartilhamento(repeat('a', 64), '')$$, 'origem_invalida');
+select teste.espera_erro($$select * from public.abrir_compartilhamento(repeat('a', 64), null)$$, 'origem_invalida');
+rollback;
 
 -- Trocar o código: os pendentes vão junto.
 begin;
@@ -200,15 +228,30 @@ commit;
 select teste.igual((select count(*) from public.exames where paciente_hash = medcloud.hash_codigo('CCCCCCCCCCCCCCCCCCCCCCCCCCCC')),
                    0::bigint, 'pendentes apagados');
 
--- Apagar o login (como a API faz pelo Authentication) leva a conta junto.
+-- Código trocado ou de conta apagada não volta a ser ligado (o laboratório ainda pode usá-lo).
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000b3', 'paciente3@teste.br');
 begin;
 select teste.entrar('authenticated', '00000000-0000-0000-0000-0000000000b3');
+select teste.espera_erro($$select public.vincular_codigo('BBBBBBBBBBBBBBBBBBBBBBBBBBBB')$$, 'codigo_ja_vinculado');
+select teste.espera_erro($$select public.vincular_codigo('CCCCCCCCCCCCCCCCCCCCCCCCCCCC')$$, 'codigo_ja_vinculado');
 select public.vincular_codigo('DDDDDDDDDDDDDDDDDDDDDDDDDDDD');
+select public.criar_compartilhamento(repeat('9', 64));
 commit;
+
+-- Visitante anônimo (se um dia ligarem o login anônimo) não é paciente.
+begin;
+select teste.entrar('authenticated', '00000000-0000-0000-0000-0000000000b3');
+select set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000b3","is_anonymous":true}', true);
+select teste.espera_erro($$select * from public.criar_compartilhamento(repeat('8', 64))$$, 'nao_logado');
+rollback;
+
+-- Apagar o login pelo painel leva a conta junto e manda o pacote cifrado para a fila.
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000b3';
 select teste.igual((select count(*) from public.contas_paciente where codigo = 'DDDDDDDDDDDDDDDDDDDDDDDDDDDD'), 0::bigint,
                    'conta some com o login');
+select teste.igual((select count(*) from medcloud.compartilhamentos where usuario_id = '00000000-0000-0000-0000-0000000000b3'), 0::bigint, 'compartilhamento some com o login');
+select teste.igual((select count(*) from medcloud.arquivos_para_apagar where bucket = 'compartilhamentos'), 3::bigint,
+                   'pacote do login apagado foi para a fila');
 
 -- Nada novo em medcloud é alcançável de fora.
 select teste.igual((select count(*) from information_schema.role_table_grants

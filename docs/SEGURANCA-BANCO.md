@@ -115,18 +115,24 @@ passo 1 com o e-mail dela. Tirar alguém do laboratório: apagar a marca e sair 
   Num celular novo, entrar na conta devolve o código. O código fica em texto, não cifrado: ele
   precisa voltar para o celular novo, e cifrá-lo dentro do mesmo banco não protege de quem já lê o
   banco (os exames pendentes estão ao lado). Quem lê o banco vê no máximo 30 dias de exames em
-  trânsito; `trocar_meu_codigo` troca um código vazado e leva os pendentes junto.
+  trânsito; `trocar_meu_codigo` troca um código vazado e leva os pendentes junto (o código velho
+  fica "aposentado": ninguém liga de novo). O que isso expõe a quem lê o banco (chave secreta,
+  SQL Editor, backup): a ligação e-mail -> código -> exames pendentes; entra no aviso de privacidade.
 - **Caixa.** O app logado lista `meus_exames_pendentes()`, baixa o PDF (API com o login do
   paciente), salva no celular e chama `confirmar_recebimento`: a linha some e o PDF entra na
-  fila `medcloud.arquivos_para_apagar`, que a API apaga com a chave secreta. Exame de código novo
-  que ninguém confirmar some em 30 dias (`limpar_expirados`, cron diário da API).
+  fila `medcloud.arquivos_para_apagar`, que a API apaga com a chave secreta. Exame de código
+  ligado a uma conta que ninguém confirmar some em 30 dias (`limpar_expirados`, cron diário da API).
+  Código sem conta (app 2.0.0, que lê do servidor e nunca confirma) só entra nesse limite quando
+  `medcloud.config` `limite_30_dias_sem_conta` for ligado, junto com o fim do app antigo.
 - **Compartilhamento com o médico** (30 minutos). O app cifra os exames escolhidos no celular
   (AES-GCM) com uma chave tirada de um código curto que só o paciente mostra ao médico. O banco
   guarda o SHA-256 do identificador de busca (tirado do mesmo código, nunca o código nem a chave),
   o caminho do arquivo cifrado (bucket privado `compartilhamentos`) e a validade. No máximo 3
   ativos e 20 por dia por conta; 50 leituras por compartilhamento; 20 tentativas erradas em
   15 minutos bloqueiam a origem (hash do IP, guardado 1 dia). Criar, abrir e encerrar ficam em
-  `medcloud.eventos_compartilhamento` (180 dias), e o paciente vê o próprio histórico.
+  `medcloud.eventos_compartilhamento` (180 dias), e o paciente vê o próprio histórico. Depois dos
+  30 minutos o banco não abre mais; a linha e o arquivo cifrado são apagados na limpeza seguinte
+  (cron diário, e também quando alguém cria um compartilhamento).
 - **Apagar a conta** (`apagar_minha_conta`): apaga pendentes, compartilhamentos, histórico e a
   ligação do código; a API apaga o login.
 
