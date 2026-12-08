@@ -3,7 +3,12 @@
  * Visual "clínico sóbrio": fundo branco, texto quase preto, linhas finas e um
  * único verde para ação e etapa atual. Amarelo só para alerta, vermelho só para erro.
  */
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+/* Fontes locais (vendor/ibm-plex): sem pedido ao Google a cada visita. */
+@font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('vendor/ibm-plex/ibm-plex-sans-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('vendor/ibm-plex/ibm-plex-sans-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url('vendor/ibm-plex/ibm-plex-sans-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('vendor/ibm-plex/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 500; font-display: swap; src: url('vendor/ibm-plex/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); }
 
 :root {
     --fundo: #ffffff;
@@ -13,16 +18,19 @@
     --tinta-3: #6b6b6b;
     --linha: #e4e4e4;
     --borda-campo: #c4c4c4;
+    --borda-hover: #9a9a9a;
 
     --verde: #0b6e4f;
     --verde-escuro: #08573e;
     --verde-claro: #e7f2ed;
     --verde-noite: #0f3b2e;
     --verde-luz: #86d4b2;
+    --verde-borda: #b9d9cb;
 
     --alerta-fundo: #fff7e0;
     --alerta-borda: #b26a00;
     --alerta-tinta: #6e4300;
+    --alerta-linha: #ecd9a6;
 
     --erro-fundo: #fdf0ef;
     --erro-borda: #e5b3ae;
@@ -230,6 +238,17 @@ h2 {
 
     .acesso .tela-acesso {
         padding-top: 28px;
+    }
+}
+
+/* Celular: a arte encolhe para o formulário começar mais perto do topo. */
+@media (max-width: 520px) {
+    .arte-exames {
+        display: none;
+    }
+
+    .arte-texto h2 {
+        font-size: 20px;
     }
 }
 
@@ -512,7 +531,7 @@ input::placeholder {
 
 input:hover,
 select:hover {
-    border-color: #9a9a9a;
+    border-color: var(--borda-hover);
 }
 
 input:focus,
@@ -651,9 +670,11 @@ button:hover:not(:disabled) {
     border-color: var(--verde-escuro);
 }
 
+/* Desativado legível: texto escuro em fundo claro (branco em cinza quase sumia). */
 button:disabled {
-    background: #b8b8b8;
-    border-color: #b8b8b8;
+    background: var(--fundo-sutil);
+    border-color: var(--linha);
+    color: var(--tinta-3);
     cursor: not-allowed;
 }
 
@@ -750,7 +771,7 @@ button i,
 .aviso-ok {
     background: var(--verde-claro);
     color: var(--verde-escuro);
-    border: 1px solid #b9d9cb;
+    border: 1px solid var(--verde-borda);
 }
 
 .status-loading,
@@ -771,7 +792,7 @@ button i,
 .conf-aviso {
     background: var(--alerta-fundo);
     color: var(--alerta-tinta);
-    border: 1px solid #ecd9a6;
+    border: 1px solid var(--alerta-linha);
     border-radius: var(--raio);
     padding: 10px 14px;
     font-size: 14px;
@@ -864,6 +885,62 @@ button i,
     font-weight: 600;
 }
 
+/* Celular: cada exame vira um bloco, com a linha original do laudo visível
+   embaixo (antes ela ficava escondida à direita, fora da tela). */
+@media (max-width: 640px) {
+    .conf-tabela thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+    }
+
+    .conf-tabela,
+    .conf-tabela tbody {
+        display: block;
+    }
+
+    .conf-tabela tr {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr) auto;
+        grid-template-areas:
+            "incluir nome nome"
+            ". valor uni"
+            ". origem origem";
+        gap: 8px 10px;
+        align-items: center;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--linha);
+    }
+
+    .conf-tabela td {
+        display: block;
+        padding: 0;
+        border: 0;
+        background: none !important;
+    }
+
+    .conf-tabela tr.linha-suspeita {
+        background: var(--alerta-fundo);
+        padding-inline: 10px;
+    }
+
+    .conf-tabela td:nth-child(1) { grid-area: incluir; }
+    .conf-tabela td:nth-child(2) { grid-area: nome; }
+    .conf-tabela td:nth-child(3) { grid-area: valor; }
+    .conf-tabela td:nth-child(4) { grid-area: uni; color: var(--tinta-2); }
+    .conf-tabela td:nth-child(5) { grid-area: origem; }
+
+    .conf-tabela input[type="number"] {
+        width: 100%;
+    }
+
+    .conf-tabela td:nth-child(4) input[type="text"] {
+        width: 96px;
+    }
+}
+
 .conf-acoes {
     display: flex;
     gap: 10px;
@@ -896,9 +973,12 @@ button i,
     to { transform: rotate(360deg); }
 }
 
+/* Movimento reduzido: tira o que se mexe na tela, mantém a troca de cor
+   (estado do botão, foco, etapas) para o retorno visual não sumir. */
 @media (prefers-reduced-motion: reduce) {
     .ph-spin { animation-duration: 3s; }
-    * { transition: none !important; }
+    button:active:not(:disabled) { transform: none; }
+    html { scroll-behavior: auto; }
 }
 
 /* ---------- Página de QR code ---------- */
