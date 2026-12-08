@@ -1,5 +1,5 @@
-import React from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { formatarCodigo } from '../lib/codigoPaciente';
 import { IdentidadePaciente } from '../lib/paciente';
@@ -13,24 +13,21 @@ const LADO_QR = Math.min(LARGURA_TELA - 120, 260);
 type Props = {
   visivel: boolean;
   identidade: IdentidadePaciente | null;
-  sincronizando: boolean;
+  trocando: boolean;
   onFechar: () => void;
   onGuardarCopia: () => void;
-  onSalvarBackup: () => void;
-  onRestaurarBackup: () => void;
+  onUsarOutroCodigo: (codigo: string) => void;
 };
 
-/** Folha com o código do paciente (QR grande para o laboratório) e o backup no Google Drive. */
-export default function FolhaCodigo({
-  visivel,
-  identidade,
-  sincronizando,
-  onFechar,
-  onGuardarCopia,
-  onSalvarBackup,
-  onRestaurarBackup,
-}: Props) {
+/** Folha com o código do paciente (QR grande para o laboratório) e a troca de celular. */
+export default function FolhaCodigo({ visivel, identidade, trocando, onFechar, onGuardarCopia, onUsarOutroCodigo }: Props) {
   const codigo = identidade ? formatarCodigo(identidade.codigo) : '';
+  const [digitado, setDigitado] = useState('');
+
+  // Ao fechar a folha, o campo volta vazio (o código digitado não fica na tela).
+  useEffect(() => {
+    if (!visivel) setDigitado('');
+  }, [visivel]);
 
   return (
     <Modal visible={visivel} animationType="slide" transparent onRequestClose={onFechar}>
@@ -51,28 +48,32 @@ export default function FolhaCodigo({
             ) : null}
             <Botao titulo="Guardar uma cópia do código" tipo="contorno" onPress={onGuardarCopia} desativado={!identidade} />
 
-            <View style={styles.backup}>
-              <Text style={styles.subtitulo}>Backup no Google Drive</Text>
-              <Text style={styles.texto}>Guarda seus exames e o código. Use para trocar de celular.</Text>
-              <View style={styles.linha}>
-                <Botao
-                  titulo="Salvar"
-                  tipo="contorno"
-                  onPress={onSalvarBackup}
-                  desativado={!identidade}
-                  carregando={sincronizando}
-                  estilo={styles.metade}
-                  rotuloAcessivel="Salvar backup no Google Drive"
-                />
-                <Botao
-                  titulo="Restaurar"
-                  tipo="contorno"
-                  onPress={onRestaurarBackup}
-                  carregando={sincronizando}
-                  estilo={styles.metade}
-                  rotuloAcessivel="Restaurar backup do Google Drive"
-                />
-              </View>
+            <View style={styles.troca}>
+              <Text style={styles.subtitulo}>Trocou de celular?</Text>
+              <Text style={styles.texto}>
+                Digite o código do celular antigo para ver os seus exames aqui. O código atual deste celular deixa de ser
+                usado: guarde uma cópia dele antes, se ele tiver exames.
+              </Text>
+              <TextInput
+                value={digitado}
+                onChangeText={setDigitado}
+                placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                placeholderTextColor={cor.tinta3}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                autoComplete="off"
+                maxLength={40}
+                style={styles.campo}
+                accessibilityLabel="Código do celular antigo"
+              />
+              <Botao
+                titulo="Usar este código"
+                tipo="contorno"
+                onPress={() => onUsarOutroCodigo(digitado)}
+                desativado={!identidade || digitado.trim().length === 0}
+                carregando={trocando}
+                estilo={styles.usar}
+              />
             </View>
 
             <Botao titulo="Fechar" onPress={onFechar} estilo={styles.fechar} />
@@ -116,8 +117,18 @@ const styles = StyleSheet.create({
     marginVertical: 14,
   },
   idAntigo: { fontFamily: fonte.regular, fontSize: 12, color: cor.tinta3, textAlign: 'center', marginBottom: 12 },
-  backup: { marginTop: 24, paddingTop: 18, borderTopWidth: 1, borderColor: cor.linha },
-  linha: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  metade: { flex: 1 },
+  troca: { marginTop: 24, paddingTop: 18, borderTopWidth: 1, borderColor: cor.linha },
+  campo: {
+    fontFamily: fonteMonoForte,
+    fontSize: 14,
+    color: cor.tinta,
+    minHeight: 44,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: cor.bordaCampo,
+    borderRadius: raio,
+  },
+  usar: { marginTop: 10 },
   fechar: { marginTop: 24 },
 });
