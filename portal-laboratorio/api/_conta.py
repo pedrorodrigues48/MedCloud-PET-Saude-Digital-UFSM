@@ -19,10 +19,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
 import re
+import time
+from datetime import datetime, timedelta, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,6 +41,10 @@ CHAVE_PUBLICAVEL_PADRAO = "sb_publishable__ArqbbdwN_zbCqkrRDcPXA_ZEKrmwYV"
 VALIDADE_LAUDO = 300  # segundos do link do PDF para o app
 VALIDADE_LEITURA = 60  # segundos do link do arquivo cifrado para o médico
 LOTE_FILA = 100
+TEMPO_LIMPEZA = 40  # segundos; a função da Vercel tem até 60 (vercel.json)
+# Todo compartilhamento vence em 30 min e o link de envio vale 2 h: um arquivo cifrado com mais
+# de 3 h no bucket é sobra (envio atrasado de um compartilhamento já apagado) e pode sumir.
+IDADE_SOBRA = timedelta(hours=3)
 
 _JWT = re.compile(r"[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")
 _CAMINHO_SEGURO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,200}")
@@ -83,8 +90,19 @@ def pedido(sb: Supabase, metodo: str, caminho: str, corpo=None, *, jwt: str | No
         cabecalhos["Content-Type"] = "application/json"
         dados = json.dumps(corpo).encode()
     requisicao = urllib.request.Request(sb.url + caminho, data=dados, headers=cabecalhos, method=metodo)  # noqa: S310 (sempre https)
-    with urllib.request.urlopen(requisicao, timeout=10) as resposta:  # noqa: S310
-        return json.loads(resposta.read() or b"null")
+    try:
+        with urllib.request.urlopen(requisicao, timeout=10) as resposta:  # noqa: S310
+            return json.loads(resposta.read() or b"null")
+    except urllib.error.HTTPError as erro:
+        if not jwt and erro.code in (401, 403):
+            # A chave secreta foi recusada (trocada ou errada): problema do servidor, não do paciente.
+            log.error("Supabase recusou a chave secreta (%s) em %s %s", erro.code, metodo, caminho.split("?")[0])
+            raise ChaveRecusada from None
+        raise
+
+
+class ChaveRecusada(RuntimeError):
+    """A chave secreta do servidor foi recusada: vira 502, nunca "entre de novo"."""
 
 
 def _rpc(sb: Supabase, funcao: str, corpo: dict, jwt: str | None = None):
@@ -109,9 +127,12 @@ def _traduzir_erro(erro: Exception, o_que: str) -> HTTPException:
         if mensagem in _ERROS_DO_BANCO:
             status, texto = _ERROS_DO_BANCO[mensagem]
             return HTTPException(status_code=status, detail=texto)
-        log.warning("Supabase respondeu %s ao %s", erro.code, o_que)
+        # A mensagem vem do banco (texto controlado por nós, sem dado do paciente).
+        log.warning("Supabase respondeu %s ao %s: %s", erro.code, o_que, mensagem[:200])
         if 400 <= erro.code < 500:
             return HTTPException(status_code=400, detail="Pedido recusado.")
+    elif isinstance(erro, ChaveRecusada):
+        pass  # já registrado em pedido()
     else:
         log.exception("Falha ao %s", o_que)
     return HTTPException(status_code=502, detail="O servidor não respondeu agora. Tente de novo.")
@@ -127,6 +148,22 @@ def _jwt(authorization: str | None) -> str:
 
 def _caminho_ok(caminho) -> bool:
     return isinstance(caminho, str) and bool(_CAMINHO_SEGURO.fullmatch(caminho)) and ".." not in caminho
+
+
+def _caminho_apagavel(bucket, caminho) -> bool:
+    """Nome que pode ser apagado com segurança: fica dentro do bucket, sem pasta nem "..".
+
+    Laudos antigos (portal e app 2.0.0) têm nomes livres, com espaço ou acento; recusá-los
+    deixaria o PDF para sempre no storage.
+    """
+    if bucket == "compartilhamentos":  # o banco só cria <uuid>.bin aqui
+        return _caminho_ok(caminho)
+    return (
+        isinstance(caminho, str)
+        and 0 < len(caminho) <= 300
+        and ".." not in caminho
+        and not any(c in "/" + chr(92) or ord(c) < 32 or ord(c) == 127 for c in caminho)
+    )
 
 
 def _link_completo(sb: Supabase, link: str) -> str:
@@ -146,26 +183,72 @@ def _assinar_leitura(sb: Supabase, bucket: str, caminho: str, validade: int) -> 
 def processar_fila(sb: Supabase, itens: list[dict]) -> int:
     """Apaga do storage os arquivos da fila e avisa o banco. O que falhar fica para a próxima vez."""
     por_bucket: dict[str, list[dict]] = {}
+    # Item estranho (bucket ou caminho fora do padrão) não é apagado no storage, mas sai da fila:
+    # se ficasse, travaria a frente da fila para sempre. Ele não pode vir do nosso banco.
+    descartados: list[int] = []
     for item in itens or []:
-        if item.get("bucket") in _BUCKETS and _caminho_ok(item.get("caminho")) and isinstance(item.get("fila_id"), int):
+        if not isinstance(item, dict) or not isinstance(item.get("fila_id"), int):
+            log.error("Item sem id na fila de arquivos")
+        elif item.get("bucket") in _BUCKETS and _caminho_apagavel(item["bucket"], item.get("caminho")):
             por_bucket.setdefault(item["bucket"], []).append(item)
         else:
-            log.error("Item estranho na fila de arquivos: %r", item.get("fila_id"))
+            log.error("Item estranho na fila de arquivos descartado: %r", item["fila_id"])
+            descartados.append(item["fila_id"])
 
     apagados: list[int] = []
     for bucket, lista in por_bucket.items():
         try:
             pedido(sb, "DELETE", f"/storage/v1/object/{bucket}", {"prefixes": [i["caminho"] for i in lista]})
             apagados.extend(i["fila_id"] for i in lista)
-        except (urllib.error.HTTPError, OSError, ValueError):
+        except Exception:  # noqa: BLE001 (fica na fila para a próxima vez)
             log.exception("Falha ao apagar %d arquivo(s) do bucket %s", len(lista), bucket)
-    if apagados:
+    if apagados or descartados:
         try:
-            _rpc(sb, "arquivos_apagados", {"p_fila_ids": apagados})
-        except (urllib.error.HTTPError, OSError, ValueError):
+            _rpc(sb, "arquivos_apagados", {"p_fila_ids": apagados + descartados})
+        except Exception:  # noqa: BLE001
             # Os arquivos já sumiram; a próxima limpeza tenta apagar de novo e só confirma.
             log.exception("Falha ao avisar o banco dos arquivos apagados")
     return len(apagados)
+
+
+def apagar_sobras(sb: Supabase, prazo: float) -> int:
+    """Apaga do bucket de compartilhamentos os arquivos com mais de IDADE_SOBRA.
+
+    Cobre o envio que chega depois de o compartilhamento já ter vencido e sido apagado (o link de
+    envio vale 2 h): esse arquivo não tem linha no banco nem lugar na fila.
+    """
+    limite = datetime.now(timezone.utc) - IDADE_SOBRA
+    apagados = 0
+    for _ in range(10):
+        if time.monotonic() > prazo:
+            break
+        lista = pedido(
+            sb, "POST", "/storage/v1/object/list/compartilhamentos",
+            {"prefix": "", "limit": LOTE_FILA, "offset": 0, "sortBy": {"column": "created_at", "order": "asc"}},
+        ) or []
+        velhos = []
+        for objeto in lista:
+            nome = objeto.get("name") if isinstance(objeto, dict) else None
+            criado = _data(objeto.get("created_at")) if isinstance(objeto, dict) else None
+            if criado is None or criado >= limite:
+                break  # lista em ordem de criação: daqui em diante é tudo novo
+            if _caminho_ok(nome):
+                velhos.append(nome)
+        if not velhos:
+            break
+        pedido(sb, "DELETE", "/storage/v1/object/compartilhamentos", {"prefixes": velhos})
+        apagados += len(velhos)
+        if len(velhos) < LOTE_FILA:
+            break
+    return apagados
+
+
+def _data(texto) -> datetime | None:
+    try:
+        data = datetime.fromisoformat(str(texto).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return data if data.tzinfo else data.replace(tzinfo=timezone.utc)
 
 
 def _esvaziar_fila(sb: Supabase) -> None:
@@ -253,7 +336,12 @@ def criar_compartilhamento(pedido_: PedidoBusca, authorization: str | None = Hea
             raise ValueError("resposta sem url de envio")
     except Exception as erro:  # noqa: BLE001
         raise _traduzir_erro(erro, "criar o compartilhamento") from None
-    _esvaziar_fila(sb)  # aproveita para apagar pacotes vencidos
+    # Aproveita para vencer e apagar pacotes velhos sem esperar a limpeza diária.
+    try:
+        _rpc(sb, "limpar_expirados", {})
+    except Exception:  # noqa: BLE001
+        log.exception("Falha ao vencer compartilhamentos antigos")
+    _esvaziar_fila(sb)
     return {"id": linha["id"], "envio": _link_completo(sb, link), "expiraEm": linha["expira_em"]}
 
 
@@ -269,12 +357,28 @@ def encerrar_compartilhamento(pedido_: PedidoEncerrar, authorization: str | None
     return {"ok": True}
 
 
+def _ip_da_origem(request: Request) -> str:
+    """IP de quem chamou. Na Vercel, x-vercel-forwarded-for vem da própria plataforma."""
+    for cabecalho in ("x-vercel-forwarded-for", "x-forwarded-for", "x-real-ip"):
+        valor = (request.headers.get(cabecalho) or "").split(",")[0].strip()
+        if valor:
+            break
+    else:
+        valor = request.client.host if request.client else ""
+    try:
+        ip = ipaddress.ip_address(valor)
+    except ValueError:
+        return valor[:64] or "desconhecido"
+    if ip.version == 6:
+        # Uma pessoa costuma ter um /64 inteiro: contar por endereço deixaria trocar de IP à vontade.
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
+
+
 def _origem(request: Request, sb: Supabase) -> str:
     """Quem está tentando abrir (para o limite de tentativas): HMAC do IP, nunca o IP."""
-    # Na Vercel, x-forwarded-for é reescrito pela plataforma com o IP de quem chamou.
-    ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    ip = ip or request.headers.get("x-real-ip") or (request.client.host if request.client else "") or "desconhecido"
-    return hmac.new(sb.secreta.encode(), ip.encode(), hashlib.sha256).hexdigest()[:32]
+    segredo = os.environ.get("ORIGEM_SECRET") or sb.secreta
+    return hmac.new(segredo.encode(), _ip_da_origem(request).encode(), hashlib.sha256).hexdigest()[:32]
 
 
 @router.post("/api/compartilhamento/abrir")
@@ -309,9 +413,19 @@ def apagar_conta(authorization: str | None = Header(None)):
         usuario = _rpc(sb, "apagar_minha_conta", {}, jwt=jwt)
         if not isinstance(usuario, str) or not _UUID.fullmatch(usuario):
             raise ValueError("resposta inesperada de apagar_minha_conta")
-        pedido(sb, "DELETE", f"/auth/v1/admin/users/{usuario}")
     except Exception as erro:  # noqa: BLE001
         raise _traduzir_erro(erro, "apagar a conta") from None
+    # Os dados já sumiram. Agora o login; se falhar, o app pode pedir de novo (a função do banco
+    # aceita ser chamada outra vez) e o log aponta qual login ficou para trás.
+    try:
+        pedido(sb, "DELETE", f"/auth/v1/admin/users/{usuario}")
+    except urllib.error.HTTPError as erro:
+        if erro.code != 404:  # 404: o login já não existe, que é o que se queria
+            log.error("Dados apagados, mas o login %s não foi apagado (%s)", usuario, erro.code)
+            raise HTTPException(status_code=502, detail="Seus dados foram apagados, mas a conta não. Tente de novo.") from None
+    except Exception:  # noqa: BLE001
+        log.exception("Dados apagados, mas o login %s não foi apagado", usuario)
+        raise HTTPException(status_code=502, detail="Seus dados foram apagados, mas a conta não. Tente de novo.") from None
     _esvaziar_fila(sb)
     return {"ok": True}
 
@@ -333,18 +447,27 @@ def limpeza(authorization: str | None = Header(None)):
     if not hmac.compare_digest((authorization or "").encode(), f"Bearer {segredo}".encode()):
         raise HTTPException(status_code=401, detail="Não autorizado.")
     sb = Supabase()
+    prazo = time.monotonic() + TEMPO_LIMPEZA
     try:
         resumo = _rpc(sb, "limpar_expirados", {}) or {}
         apagados = 0
         for _ in range(10):  # até 1.000 arquivos por vez; o resto fica para a próxima
+            if time.monotonic() > prazo:
+                log.warning("Limpeza parou no limite de tempo; o resto fica para a próxima")
+                break
             itens = _rpc(sb, "arquivos_para_apagar", {"p_limite": LOTE_FILA}) or []
             feitos = processar_fila(sb, itens)
             apagados += feitos
-            if len(itens) < LOTE_FILA or feitos == 0:
+            if itens and feitos == 0:
+                log.error("Limpeza não conseguiu apagar nenhum dos %d arquivos da fila", len(itens))
                 break
+            if len(itens) < LOTE_FILA:
+                break
+        sobras = 0 if time.monotonic() > prazo else apagar_sobras(sb, prazo)
     except Exception as erro:  # noqa: BLE001
         raise _traduzir_erro(erro, "rodar a limpeza") from None
     return {
+        "sobrasApagadas": sobras,
         "compartilhamentos": resumo.get("compartilhamentos", 0),
         "exames": resumo.get("exames", 0),
         "arquivosApagados": apagados,

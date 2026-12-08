@@ -11,6 +11,7 @@ import urllib.request
 
 import pymupdf
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -30,6 +31,12 @@ log = logging.getLogger("medcloud")
 app = FastAPI(title="MedCloud API", docs_url=None, redoc_url=None, openapi_url=None)
 # Conta do paciente, caixa de exames, compartilhamento com o médico e limpeza (_conta.py).
 app.include_router(rotas_da_conta)
+
+
+@app.exception_handler(RequestValidationError)
+async def pedido_invalido(request: Request, erro: RequestValidationError):
+    """Corpo fora do formato: resposta curta em português, sem ecoar o que foi enviado."""
+    return JSONResponse(status_code=422, content={"detail": "Pedido inválido."})
 
 # O portal chama a API no mesmo endereço, então CORS fica fechado por padrão.
 # Para liberar outro site, defina CORS_ORIGINS="https://a.com,https://b.com".

@@ -114,6 +114,7 @@ def test_confirmar_apaga_os_pdfs_e_avisa_o_banco(supabase):
     supabase.respostas[("POST", "/rest/v1/rpc/confirmar_recebimento")] = [
         {"fila_id": 7, "bucket": "laudos", "caminho": f"{UUID}.pdf"},
         {"fila_id": 8, "bucket": "laudos", "caminho": "../fora.pdf"},  # nunca apaga caminho estranho
+        {"fila_id": 9, "bucket": "laudos", "caminho": "Laudo Hemograma 01-12-2026.pdf"},  # nome antigo, livre
     ]
 
     resposta = cliente.post("/api/caixa/confirmar", json={"exameIds": ["1", "2"]}, headers=LOGIN)
@@ -122,8 +123,9 @@ def test_confirmar_apaga_os_pdfs_e_avisa_o_banco(supabase):
     confirmar, apagar, avisar = supabase.chamadas
     assert confirmar["jwt"] == JWT and confirmar["corpo"] == {"p_exame_ids": ["1", "2"]}
     assert apagar["metodo"] == "DELETE" and apagar["caminho"] == "/storage/v1/object/laudos"
-    assert apagar["corpo"] == {"prefixes": [f"{UUID}.pdf"]} and apagar["jwt"] is None
-    assert avisar["caminho"] == "/rest/v1/rpc/arquivos_apagados" and avisar["corpo"] == {"p_fila_ids": [7]}
+    assert apagar["corpo"] == {"prefixes": [f"{UUID}.pdf", "Laudo Hemograma 01-12-2026.pdf"]} and apagar["jwt"] is None
+    # O estranho não é apagado no storage, mas sai da fila (senão travaria a fila para sempre).
+    assert avisar["caminho"] == "/rest/v1/rpc/arquivos_apagados" and avisar["corpo"] == {"p_fila_ids": [7, 9, 8]}
 
 
 def test_confirmar_responde_ok_mesmo_se_apagar_o_pdf_falhar(supabase):
@@ -281,10 +283,156 @@ def test_limpeza_apaga_vencidos_e_esvazia_a_fila(supabase, monkeypatch):
     resposta = cliente.get("/api/limpeza", headers={"Authorization": "Bearer segredo-de-teste-123"})
 
     assert resposta.status_code == 200
-    assert resposta.json() == {"compartilhamentos": 2, "exames": 1, "arquivosApagados": 3}
+    assert resposta.json() == {"compartilhamentos": 2, "exames": 1, "arquivosApagados": 3, "sobrasApagadas": 0}
     assert supabase.chamou("DELETE", "/storage/v1/object/compartilhamentos")[0]["corpo"] == {"prefixes": ["b.bin", "c.bin"]}
 
 
 def test_cron_configurado_na_vercel():
     config = json.loads((Path(index.__file__).resolve().parents[1] / "vercel.json").read_text(encoding="utf-8"))
     assert {"path": "/api/limpeza", "schedule": "0 7 * * *"} in config["crons"]
+
+
+def test_cron_tem_tempo_para_a_limpeza():
+    config = json.loads((Path(index.__file__).resolve().parents[1] / "vercel.json").read_text(encoding="utf-8"))
+    assert config["functions"]["api/index.py"]["maxDuration"] > _conta.TEMPO_LIMPEZA
+
+
+def test_limpeza_roda_varios_lotes(supabase, monkeypatch):
+    monkeypatch.setenv("CRON_SECRET", "segredo-de-teste-123")
+    lotes = iter([
+        [{"fila_id": i, "bucket": "laudos", "caminho": f"{i}.pdf"} for i in range(_conta.LOTE_FILA)],
+        [{"fila_id": 999, "bucket": "laudos", "caminho": "ultimo.pdf"}],
+    ])
+    falso_pedido = supabase
+
+    def pedido(sb, metodo, caminho, corpo=None, *, jwt=None):
+        if caminho == "/rest/v1/rpc/arquivos_para_apagar":
+            falso_pedido.chamadas.append({"metodo": metodo, "caminho": caminho, "corpo": corpo, "jwt": jwt})
+            return next(lotes)
+        return falso_pedido(sb, metodo, caminho, corpo, jwt=jwt)
+
+    monkeypatch.setattr(_conta, "pedido", pedido)
+    resposta = cliente.get("/api/limpeza", headers={"Authorization": "Bearer segredo-de-teste-123"})
+    assert resposta.status_code == 200
+    assert resposta.json()["arquivosApagados"] == _conta.LOTE_FILA + 1
+    assert len(supabase.chamou("POST", "/rest/v1/rpc/arquivos_para_apagar")) == 2
+
+
+def test_limpeza_para_se_nada_da_para_apagar(supabase, monkeypatch):
+    monkeypatch.setenv("CRON_SECRET", "segredo-de-teste-123")
+    supabase.respostas[("POST", "/rest/v1/rpc/arquivos_para_apagar")] = [
+        {"fila_id": i, "bucket": "laudos", "caminho": f"{i}.pdf"} for i in range(_conta.LOTE_FILA)
+    ]
+    supabase.respostas[("DELETE", "/storage/v1/object/laudos")] = OSError("storage fora do ar")
+    resposta = cliente.get("/api/limpeza", headers={"Authorization": "Bearer segredo-de-teste-123"})
+    assert resposta.status_code == 200 and resposta.json()["arquivosApagados"] == 0
+    assert len(supabase.chamou("POST", "/rest/v1/rpc/arquivos_para_apagar")) == 1  # não fica rodando à toa
+
+
+def test_limpeza_apaga_sobras_velhas_do_bucket(supabase, monkeypatch):
+    monkeypatch.setenv("CRON_SECRET", "segredo-de-teste-123")
+    supabase.respostas[("POST", "/storage/v1/object/list/compartilhamentos")] = [
+        {"name": "velho.bin", "created_at": "2020-01-01T00:00:00Z"},
+        {"name": "../fora", "created_at": "2020-01-01T00:00:00Z"},
+        {"name": "novo.bin", "created_at": "2999-01-01T00:00:00+00:00"},
+        {"name": "depois.bin", "created_at": "2020-01-02T00:00:00Z"},  # depois de um novo: não olha
+    ]
+    resposta = cliente.get("/api/limpeza", headers={"Authorization": "Bearer segredo-de-teste-123"})
+    assert resposta.status_code == 200 and resposta.json()["sobrasApagadas"] == 1
+    assert supabase.chamou("DELETE", "/storage/v1/object/compartilhamentos")[0]["corpo"] == {"prefixes": ["velho.bin"]}
+
+
+def test_criar_compartilhamento_aproveita_para_vencer_os_antigos(supabase):
+    supabase.respostas[("POST", "/rest/v1/rpc/criar_compartilhamento")] = [
+        {"id": UUID, "caminho": f"{UUID}.bin", "expira_em": "2026-12-08T21:00:00+00:00"}
+    ]
+    supabase.respostas[("POST", f"/storage/v1/object/upload/sign/compartilhamentos/{UUID}.bin")] = {"url": "/x?token=t"}
+    supabase.respostas[("POST", "/rest/v1/rpc/limpar_expirados")] = OSError("caiu")
+    assert cliente.post("/api/compartilhamento", json={"busca": BUSCA}, headers=LOGIN).status_code == 200
+    assert supabase.chamou("POST", "/rest/v1/rpc/limpar_expirados")[0]["jwt"] is None
+
+
+def test_chave_secreta_recusada_vira_502(supabase):
+    supabase.respostas[("POST", "/rest/v1/rpc/liberar_meu_laudo")] = "a.pdf"
+    supabase.respostas[("POST", "/storage/v1/object/sign/laudos/a.pdf")] = _conta.ChaveRecusada()
+    assert cliente.post("/api/caixa/laudo-link", json={"exameId": "1"}, headers=LOGIN).status_code == 502
+
+
+def test_erro_5xx_do_supabase_vira_502(supabase):
+    supabase.respostas[("POST", "/rest/v1/rpc/liberar_meu_laudo")] = erro_http(500, "erro interno")
+    assert cliente.post("/api/caixa/laudo-link", json={"exameId": "1"}, headers=LOGIN).status_code == 502
+
+
+def test_assinatura_sem_link_vira_502(supabase):
+    supabase.respostas[("POST", "/rest/v1/rpc/liberar_meu_laudo")] = "a.pdf"
+    supabase.respostas[("POST", "/storage/v1/object/sign/laudos/a.pdf")] = {}
+    assert cliente.post("/api/caixa/laudo-link", json={"exameId": "1"}, headers=LOGIN).status_code == 502
+
+
+def test_encerrar_com_id_invalido_responde_422_em_portugues(supabase):
+    resposta = cliente.post("/api/compartilhamento/encerrar", json={"id": "nao-e-uuid"}, headers=LOGIN)
+    assert resposta.status_code == 422 and resposta.json() == {"detail": "Pedido inválido."}
+    assert supabase.chamadas == []
+
+
+@pytest.mark.parametrize("codigo, status", [(404, 200), (500, 502)])
+def test_apagar_conta_quando_o_login_ja_sumiu_ou_falha(supabase, codigo, status):
+    supabase.respostas[("POST", "/rest/v1/rpc/apagar_minha_conta")] = UUID
+    supabase.respostas[("DELETE", f"/auth/v1/admin/users/{UUID}")] = erro_http(codigo)
+    assert cliente.post("/api/conta/apagar", headers=LOGIN).status_code == status
+
+
+def test_origem_prefere_o_cabecalho_da_vercel_e_agrupa_ipv6(supabase):
+    supabase.respostas[("POST", "/rest/v1/rpc/abrir_compartilhamento")] = [{"situacao": "nao_encontrado"}]
+    for cabecalhos in [
+        {"x-vercel-forwarded-for": "200.1.2.3", "x-forwarded-for": "1.1.1.1"},
+        {"x-vercel-forwarded-for": "200.1.2.3", "x-forwarded-for": "2.2.2.2"},
+        {"x-forwarded-for": "2001:db8:1:2::1"},
+        {"x-forwarded-for": "2001:db8:1:2:ffff::9"},  # mesmo /64
+        {"x-forwarded-for": "2001:db8:1:3::1"},
+    ]:
+        cliente.post("/api/compartilhamento/abrir", json={"busca": BUSCA}, headers=cabecalhos)
+    a, b, c, d, e = (ch["corpo"]["p_origem"] for ch in supabase.chamadas)
+    assert a == b and c == d and len({a, c, e}) == 3
+
+
+class _RespostaFalsa(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
+def test_pedido_manda_as_chaves_certas(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://projeto.supabase.co")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_teste")
+    enviados = []
+
+    def urlopen(requisicao, timeout):
+        enviados.append(requisicao)
+        return _RespostaFalsa(b'{"ok": true}')
+
+    monkeypatch.setattr(_conta.urllib.request, "urlopen", urlopen)
+    sb = _conta.Supabase()
+    assert _conta.pedido(sb, "POST", "/rest/v1/rpc/x", {"a": 1}, jwt=JWT) == {"ok": True}
+    _conta.pedido(sb, "DELETE", "/storage/v1/object/laudos", {"prefixes": ["a.pdf"]})
+
+    como_paciente, como_servidor = (dict(r.header_items()) for r in enviados)
+    assert como_paciente["Apikey"] == _conta.CHAVE_PUBLICAVEL_PADRAO
+    assert como_paciente["Authorization"] == f"Bearer {JWT}"
+    assert como_servidor["Apikey"] == "sb_secret_teste" and "Authorization" not in como_servidor
+    assert enviados[0].full_url == "https://projeto.supabase.co/rest/v1/rpc/x"
+
+
+def test_pedido_com_chave_secreta_recusada_levanta_chave_recusada(monkeypatch):
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "sb_secret_teste")
+
+    def urlopen(requisicao, timeout):
+        raise erro_http(401)
+
+    monkeypatch.setattr(_conta.urllib.request, "urlopen", urlopen)
+    with pytest.raises(_conta.ChaveRecusada):
+        _conta.pedido(_conta.Supabase(), "POST", "/rest/v1/rpc/x", {})
+    with pytest.raises(urllib.error.HTTPError):  # com o login do paciente, 401 é do paciente
+        _conta.pedido(_conta.Supabase(), "POST", "/rest/v1/rpc/x", {}, jwt=JWT)
