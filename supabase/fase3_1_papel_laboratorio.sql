@@ -25,13 +25,14 @@ declare
   v_emails text[] := array['laboratorio@exemplo.com'];  -- TROCAR
   v_marcadas int;
 begin
+  v_emails := array(select distinct lower(trim(e)) from unnest(v_emails) as e where trim(e) <> '');
   if 'laboratorio@exemplo.com' = any (v_emails) then
     raise exception 'Troque o e-mail de exemplo pelos e-mails do laboratório antes de rodar.';
   end if;
 
   update auth.users
      set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"papel": "laboratorio"}'::jsonb
-   where lower(email) = any (select lower(e) from unnest(v_emails) as e);
+   where lower(email) = any (v_emails);
   get diagnostics v_marcadas = row_count;
 
   if v_marcadas <> cardinality(v_emails) then
@@ -57,9 +58,41 @@ create policy "laboratorio envia laudos"
   with check (bucket_id = 'laudos'
               and ((select auth.jwt()) -> 'app_metadata' ->> 'papel') = 'laboratorio');
 
+-- 4) Confere que não sobrou outra regra de escrita aberta (criada no painel com outro nome, ou da
+--    época antes da fase 1). Regras do RLS somam: uma só regra "INSERT para authenticated" que
+--    sobrasse deixaria qualquer paciente enviar exame.
+do $$
+declare
+  v_nomes text;
+begin
+  if not (select relrowsecurity from pg_class where oid = 'public.exames'::regclass) then
+    raise exception 'RLS desligado em public.exames. Rode antes a fase 1.';
+  end if;
+
+  select string_agg(tablename || ': ' || policyname, ', ') into v_nomes
+    from pg_policies
+   where ((schemaname = 'public' and tablename = 'exames') or (schemaname = 'storage' and tablename = 'objects'))
+     and cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')
+     and roles && array['anon', 'authenticated', 'public']::name[]
+     and policyname not in ('laboratorio insere exames', 'laboratorio envia laudos')
+     -- regras de outros buckets (que citam o bucket e não citam laudos) não importam aqui
+     and not (tablename = 'objects'
+              and coalesce(qual, '') || coalesce(with_check, '') ~ 'bucket_id'
+              and coalesce(qual, '') || coalesce(with_check, '') !~ 'laudos');
+  if v_nomes is not null then
+    raise exception 'Ainda há regra de escrita aberta: %. Revise antes de aplicar.', v_nomes;
+  end if;
+end
+$$;
+
 commit;
 
--- Conferência:
+-- Conferência (a última consulta deve listar só as duas regras acima):
 --   select email, raw_app_meta_data ->> 'papel' as papel from auth.users order by email;
 --   select policyname, cmd, roles, with_check from pg_policies
 --    where policyname in ('laboratorio insere exames', 'laboratorio envia laudos');
+--   select tablename, policyname, cmd, roles from pg_policies
+--    where tablename in ('exames', 'objects') and cmd <> 'SELECT';
+--
+-- Tirar alguém do laboratório: apagar a marca (raw_app_meta_data - 'papel') E sair a conta em
+-- Authentication > Users (ou apagar a conta). O login já emitido vale até expirar (1 hora).

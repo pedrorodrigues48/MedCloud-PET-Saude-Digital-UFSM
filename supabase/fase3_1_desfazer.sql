@@ -1,6 +1,7 @@
 -- MedCloud - desfaz supabase/fase3_1_papel_laboratorio.sql
 -- Volta à regra da fase 1: qualquer pessoa logada envia exame e PDF.
--- Cuidado: com o cadastro de pacientes aberto, isso deixa paciente enviar exame.
+-- ANTES DE RODAR: desligue *Allow new users to sign up* (Authentication > Providers > Email).
+-- Com o cadastro de pacientes aberto, isso deixaria qualquer paciente enviar exame.
 -- A marca "papel" nas contas fica (não atrapalha nada).
 
 begin;
