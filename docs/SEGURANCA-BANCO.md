@@ -102,11 +102,37 @@ Conta nova do laboratório: convidar em **Authentication > Users > Invite** e ro
 passo 1 com o e-mail dela. Tirar alguém do laboratório: apagar a marca e sair a conta em
 **Authentication > Users** (o login já emitido vale até expirar, 1 hora).
 
-### Passo 2 em diante (a fazer)
+### Passo 2: conta do paciente, caixa de exames e compartilhamento
 
-Conta do paciente no app, ligar o código antigo à conta, paciente anexar os próprios PDFs.
+[`supabase/fase3_2_contas_e_compartilhamento.sql`](../supabase/fase3_2_contas_e_compartilhamento.sql)
+(desfazer: [`supabase/fase3_2_desfazer.sql`](../supabase/fase3_2_desfazer.sql)). Só acrescenta: o app
+2.0.0 continua igual.
 
-### QR code do médico
+**O servidor não guarda exames, só os segura em trânsito.**
 
-Com a fase 2 pronta, o app gera um QR com um código temporário (ex.: 30 minutos).
-O médico abre uma página só de leitura, e cada acesso fica registrado (LGPD).
+- **Conta -> código** (`public.contas_paciente`). O paciente entra no app com e-mail e senha
+  (Supabase Auth); o código de 28 caracteres fica ligado à conta, e só o dono lê a linha (RLS).
+  Num celular novo, entrar na conta devolve o código. O código fica em texto, não cifrado: ele
+  precisa voltar para o celular novo, e cifrá-lo dentro do mesmo banco não protege de quem já lê o
+  banco (os exames pendentes estão ao lado). Quem lê o banco vê no máximo 30 dias de exames em
+  trânsito; `trocar_meu_codigo` troca um código vazado e leva os pendentes junto.
+- **Caixa.** O app logado lista `meus_exames_pendentes()`, baixa o PDF (API com o login do
+  paciente), salva no celular e chama `confirmar_recebimento`: a linha some e o PDF entra na
+  fila `medcloud.arquivos_para_apagar`, que a API apaga com a chave secreta. Exame de código novo
+  que ninguém confirmar some em 30 dias (`limpar_expirados`, cron diário da API).
+- **Compartilhamento com o médico** (30 minutos). O app cifra os exames escolhidos no celular
+  (AES-GCM) com uma chave tirada de um código curto que só o paciente mostra ao médico. O banco
+  guarda o SHA-256 do identificador de busca (tirado do mesmo código, nunca o código nem a chave),
+  o caminho do arquivo cifrado (bucket privado `compartilhamentos`) e a validade. No máximo 3
+  ativos e 20 por dia por conta; 50 leituras por compartilhamento; 20 tentativas erradas em
+  15 minutos bloqueiam a origem (hash do IP, guardado 1 dia). Criar, abrir e encerrar ficam em
+  `medcloud.eventos_compartilhamento` (180 dias), e o paciente vê o próprio histórico.
+- **Apagar a conta** (`apagar_minha_conta`): apaga pendentes, compartilhamentos, histórico e a
+  ligação do código; a API apaga o login.
+
+Funções só da API (chave secreta): `abrir_compartilhamento`, `limpar_expirados`,
+`arquivos_para_apagar`, `arquivos_apagados`. Testes: `bash supabase/testes/rodar.sh` (também no CI).
+
+Depois que o app 2.0.0 sair de uso, um passo futuro fecha `exames_do_paciente(codigo)` para
+`anon`: o código vira só um endereço, e ler exame passa a exigir login.
+

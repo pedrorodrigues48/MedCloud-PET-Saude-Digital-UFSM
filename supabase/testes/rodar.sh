@@ -13,7 +13,7 @@ BANCO=medcloud_teste
 
 rodar() {  # rodar <arquivo>: aplica no banco de teste, para no primeiro erro
   echo "== $1"
-  $PSQL -X -q -o /dev/null -v ON_ERROR_STOP=1 -d "$BANCO" < "$1"
+  PGOPTIONS="-c client_min_messages=warning" $PSQL -X -q -o /dev/null -v ON_ERROR_STOP=1 -d "$BANCO" < "$1"
 }
 
 # A fase 3.1 só roda com e-mails reais do laboratório; aqui, com o do teste.
