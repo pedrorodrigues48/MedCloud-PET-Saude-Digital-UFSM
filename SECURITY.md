@@ -6,7 +6,7 @@ O MedCloud guarda dados de saúde. Se você achou uma falha de segurança, obrig
 
 **Não abra uma issue pública.** Use o aviso privado do GitHub:
 
-1. Abra a aba [Security](https://github.com/pedrorodrigues48/MedCloud-PET-Saude-Digital-UFSM/security) do repositório.
+1. Abra a aba [Security](https://github.com/pedrorodrigues48/medcloud-pet-saude-digital-ufsm/security) do repositório.
 2. Clique em **Report a vulnerability**.
 3. Conte o que encontrou e, se puder, como reproduzir.
 
@@ -23,4 +23,4 @@ A chave publicável do Supabase (`sb_publishable_...`) aparece no portal de prop
 
 ## Versão com suporte
 
-Só a versão mais recente do portal e do app (a última [Release](https://github.com/pedrorodrigues48/MedCloud-PET-Saude-Digital-UFSM/releases/latest)) recebe correções.
+Só a versão mais recente do portal e do app (a última [Release](https://github.com/pedrorodrigues48/medcloud-pet-saude-digital-ufsm/releases/latest)) recebe correções.
