@@ -8,3 +8,4 @@ Para atualizar, baixe a nova versão pelo npm, troque o arquivo e ajuste o nome 
 | `supabase-2.119.0.js` | `@supabase/supabase-js` (`dist/umd/supabase.js`) | 2.119.0 | MIT |
 | `phosphor/` | `@phosphor-icons/web` (`src/regular`, só woff2) | 2.1.2 | MIT |
 | `qrcode-generator-2.0.4.js` | `qrcode-generator` (`dist/qrcode.js`) | 2.0.4 | MIT |
+| `ibm-plex/` | `@fontsource/ibm-plex-sans` 5.3.2 e `@fontsource/ibm-plex-mono` 5.3.1 (`files/*-latin-*-normal.woff2`) | 5.3 | OFL 1.1 |

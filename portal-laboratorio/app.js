@@ -285,7 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             botao.disabled = false;
             // O resultado (sucesso ou erro) aparece perto do botão principal, lá em cima.
-            document.getElementById('statusMessage').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            document.getElementById('statusMessage').scrollIntoView({ behavior: rolagem(), block: 'center' });
         }
     });
 });
@@ -344,6 +344,11 @@ const CAMPOS_MANUAIS = [
 ];
 
 let emConferencia = false;
+
+// Rolagem suave, menos para quem pediu movimento reduzido no sistema.
+function rolagem() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
 
 function criar(tag, atributos = {}, texto = '') {
     const el = document.createElement(tag);
@@ -624,7 +629,7 @@ window.sendFile = async function () {
     }
     enviando = true;
     btn.disabled = true;
-    btn.innerHTML = '<i class="ph ph-spinner-gap ph-spin"></i> Processando…';
+    btn.innerHTML = '<i class="ph ph-spinner-gap ph-spin" aria-hidden="true"></i> Processando…';
     clearStatus();
 
     try {
@@ -693,7 +698,7 @@ window.sendFile = async function () {
             mostrarConferencia(linhas, aviso);
             clearStatus();
             if (!patientId) showStatus('Não achei o código do paciente no PDF. Digite antes de confirmar.', 'error');
-            document.getElementById('boxConferencia').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            document.getElementById('boxConferencia').scrollIntoView({ behavior: rolagem(), block: 'nearest' });
             return;
         }
 
