@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from _extrator import extrair_exames, extrair_id_paciente, linhas_do_pdf, normalizar_codigo  # noqa: E402
+from _conta import router as rotas_da_conta  # noqa: E402
 
 # A Vercel recusa corpos acima de 4,5 MB antes de chegar aqui; 4 MB deixa folga para o multipart.
 TAMANHO_MAXIMO = 4 * 1024 * 1024  # 4 MB
@@ -27,6 +28,8 @@ VALIDADE_LINK = 300  # segundos que o link assinado do PDF vale
 log = logging.getLogger("medcloud")
 
 app = FastAPI(title="MedCloud API", docs_url=None, redoc_url=None, openapi_url=None)
+# Conta do paciente, caixa de exames, compartilhamento com o médico e limpeza (_conta.py).
+app.include_router(rotas_da_conta)
 
 # O portal chama a API no mesmo endereço, então CORS fica fechado por padrão.
 # Para liberar outro site, defina CORS_ORIGINS="https://a.com,https://b.com".
