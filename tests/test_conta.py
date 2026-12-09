@@ -438,3 +438,15 @@ def test_pedido_com_chave_secreta_recusada_levanta_chave_recusada(monkeypatch):
         _conta.pedido(_conta.Supabase(), "POST", "/rest/v1/rpc/x", {})
     with pytest.raises(urllib.error.HTTPError):  # com o login do paciente, 401 é do paciente
         _conta.pedido(_conta.Supabase(), "POST", "/rest/v1/rpc/x", {}, jwt=JWT)
+
+
+def test_pagina_do_medico_libera_a_camera_e_nao_guarda_cache():
+    config = json.loads((Path(index.__file__).resolve().parents[1] / "vercel.json").read_text(encoding="utf-8"))
+    regras = {r["source"]: {h["key"]: h["value"] for h in r["headers"]} for r in config["headers"]}
+    medico = regras[r"/medico(\.html)?"]
+    assert medico["Permissions-Policy"].startswith("camera=(self)")
+    assert medico["Cache-Control"] == "no-store"
+    assert "frame-ancestors 'none'" in medico["Content-Security-Policy"]
+    assert "object-src blob:" in medico["Content-Security-Policy"]  # o PDF abre numa aba blob:
+    assert regras[r"/((?!medico(?:\.html)?$).*)"]["Permissions-Policy"].startswith("camera=()")  # o resto continua sem câmera
+    assert regras["/api/compartilhamento/(.*)"]["Cache-Control"] == "no-store"
