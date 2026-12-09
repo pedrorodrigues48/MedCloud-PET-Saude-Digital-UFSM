@@ -159,11 +159,46 @@ Variáveis na Vercel: `SUPABASE_SECRET_KEY` (já existe) e `CRON_SECRET` (nova, 
 aleatórios; a Vercel manda no cabeçalho do cron). Opcionais: `SUPABASE_PUBLISHABLE_KEY` e
 `ORIGEM_SECRET` (chave do HMAC do IP; sem ela, usa a chave secreta).
 
-Quanto tempo um arquivo cifrado fica no storage: cada novo compartilhamento já vence e apaga os
-antigos (`limpar_expirados`); sem movimento, a limpeza diária apaga. Um envio atrasado (o link de
+Quanto tempo um arquivo cifrado fica no storage: só enquanto o médico pode ver. Quando a contagem
+chega a zero, o app encerra o compartilhamento e o arquivo sai na hora; cada abertura do médico e
+cada novo compartilhamento também vencem e apagam os antigos (`limpar_expirados`); sem movimento
+(celular sem internet), a limpeza diária apaga. Um envio atrasado (o link de
 envio vale 2 h) que chega depois de o compartilhamento sumir vira sobra e sai na limpeza seguinte.
 A função da API tem até 60 s (`maxDuration` no `vercel.json`); a limpeza para em 40 s e continua
 no dia seguinte.
+
+### Ordem para aplicar em produção (fase 3)
+
+Cada passo só começa quando o anterior foi testado. *Allow new users to sign up* fica **desligado**
+até o passo 9.
+
+| # | Passo | O que quebra |
+| --- | --- | --- |
+| 0 | Conferir que a fase 1 e a fase 2 passo 1 (`fase2_1_preparar.sql`) já rodaram, que o cadastro está desligado e, em **Authentication > Users**, que não há contas criadas por estranhos enquanto ele esteve ligado (apagar as que não forem da equipe). Em 08/12/2026 o sistema ainda não tem usuários: só a conta de teste do Pedro. Apagar os exames de teste antigos da tabela `exames` (os de ID de 6 dígitos não entram na limpeza de 30 dias). | Nada. |
+| 1 | Fase 3 passo 1 (acima): trocar os e-mails em `supabase/fase3_1_papel_laboratorio.sql`, rodar no SQL Editor e publicar o portal que recusa conta que não é do laboratório. | Nada para o laboratório (sai e entra de novo). |
+| 2 | Rodar [`supabase/fase3_2_contas_e_compartilhamento.sql`](../supabase/fase3_2_contas_e_compartilhamento.sql) no SQL Editor. Ele cria o bucket privado `compartilhamentos`. Como ninguém usa o app 2.0.0, ligar já o limite de 30 dias para todos os exames (o aviso de privacidade promete isso): `update medcloud.config set valor = true where chave = 'limite_30_dias_sem_conta';` | Nada: só acrescenta. Exame de código sem conta que ninguém baixar some em 30 dias. |
+| 3 | Na Vercel, criar `CRON_SECRET` (32+ caracteres aleatórios; opcional `ORIGEM_SECRET`) e publicar a API nova. Testar: `GET /api/limpeza` sem o segredo responde 401; `POST /api/compartilhamento/abrir` com um código qualquer responde 404. | Nada. |
+| 4 | Publicar a página do médico (`/medico.html`). | Nada. |
+| 5 | Supabase > **Authentication > URL Configuration > Redirect URLs**: `prontuariodigital://nova-senha` e `prontuariodigital://entrar`. Em **Providers > Email**, conferir que *Confirm email* está ligado (obrigatório antes do passo 9). | Nada. |
+| 6 | Google Cloud: ativar a Drive API, tela de consentimento com o escopo `drive.appdata` e cliente OAuth Android com o SHA-1 da chave do EAS (passo a passo em `app-paciente/README.md`). | Nada. |
+| 7 | Aviso de privacidade: trocar o contato e o encarregado (`[... a definir]`) em `app-paciente/lib/privacidade.ts` e em `portal-laboratorio/privacidade.html` (o teste confere que os dois batem) e passar o texto pela orientação/assessoria jurídica da UFSM. Subir a versão em `app-paciente/app.json`, gerar o APK (EAS) e testar com uma conta de paciente de teste: criar conta (marcando o aviso), receber um exame do laboratório, fazer backup, restaurar em outro celular, mostrar ao médico, deixar o tempo acabar (o arquivo some do bucket `compartilhamentos`), apagar a conta. | Nada. |
+| 8 | Publicar juntos o aviso (`/privacidade.html`) e o APK novo (release no GitHub; o link do portal já aponta para a última). | Quem atualiza passa a criar conta; o 2.0.0 continua funcionando com o código. |
+| 9 | Só agora: ligar *Allow new users to sign up*. | Nada. |
+| 10 | Num passo futuro: fechar `exames_do_paciente(codigo)` para `anon` (ler exame passa a exigir login) e tirar o APK 2.0.0 das releases. | **O app 2.0.0 para de receber exames** (não tem usuários). |
+
+Para desfazer **antes do passo 9**: desligar o cadastro, rodar [`supabase/fase3_2_desfazer.sql`](../supabase/fase3_2_desfazer.sql)
+e depois [`supabase/fase3_1_desfazer.sql`](../supabase/fase3_1_desfazer.sql), e voltar o deploy da Vercel.
+**Depois do passo 9**, com pacientes de verdade: o desfazer do passo 2 tira do ar a caixa e o
+compartilhamento do app novo (as contas em `contas_paciente` e os exames que esperam ficam). Antes,
+desligue o cadastro e faça backup do banco; **não** descomente o fim do arquivo (apagaria a ligação
+conta -> código de todos). Prefira corrigir para a frente. Exames que os pacientes já baixaram ficam
+nos celulares e no Drive deles.
+
+O consentimento fica nos dados do login de cada paciente (`auth.users.raw_user_meta_data`:
+`aviso_privacidade` = versão do aviso aceita, `consentiu_em` = quando, pelo relógio do celular; o
+`created_at` do login é a hora do servidor). É um registro simples: o próprio paciente consegue editar
+esses dados. Se a orientação jurídica pedir valor de prova, o próximo passo é uma tabela de aceites
+gravada por função do banco, com `now()`. Se o aviso mudar, suba `VERSAO_PRIVACIDADE` nos dois arquivos.
 
 ### Compartilhamento com o médico: formato e ameaças
 

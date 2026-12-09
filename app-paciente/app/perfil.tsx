@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -183,6 +184,13 @@ export default function TelaPerfil() {
             tipo="contorno"
             onPress={trocarSenha}
             carregando={ocupado === 'senha'}
+            desativado={Boolean(ocupado)}
+            estilo={styles.botao}
+          />
+          <Botao
+            titulo="Aviso de privacidade"
+            tipo="contorno"
+            onPress={() => router.push('/privacidade')}
             desativado={Boolean(ocupado)}
             estilo={styles.botao}
           />

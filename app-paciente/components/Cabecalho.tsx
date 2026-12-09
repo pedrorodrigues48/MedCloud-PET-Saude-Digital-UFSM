@@ -11,15 +11,17 @@ type Props = {
   resumo?: string;
   /** Mostra a seta de voltar (telas abertas a partir da lista). */
   voltar?: boolean;
+  /** Para onde ir se não houver tela anterior (padrão: a lista de exames). */
+  semVoltar?: '/' | '/entrar';
 };
 
 /** Topo verde-escuro, igual ao da lista de exames. */
-export default function Cabecalho({ titulo, resumo, voltar }: Props) {
+export default function Cabecalho({ titulo, resumo, voltar, semVoltar = '/' }: Props) {
   return (
     <View style={styles.header}>
       {voltar ? (
         <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace(semVoltar))}
           hitSlop={10}
           style={({ pressed }) => [styles.voltar, pressed && { opacity: 0.6 }]}
           accessibilityRole="button"
