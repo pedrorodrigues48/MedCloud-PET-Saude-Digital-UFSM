@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React from 'react';
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatarCodigo } from '../lib/codigoPaciente';
 import { IdentidadePaciente } from '../lib/paciente';
@@ -13,21 +13,13 @@ const LADO_QR = Math.min(LARGURA_TELA - 120, 260);
 type Props = {
   visivel: boolean;
   identidade: IdentidadePaciente | null;
-  trocando: boolean;
   onFechar: () => void;
   onGuardarCopia: () => void;
-  onUsarOutroCodigo: (codigo: string) => void;
 };
 
-/** Folha com o código do paciente (QR grande para o laboratório) e a troca de celular. */
-export default function FolhaCodigo({ visivel, identidade, trocando, onFechar, onGuardarCopia, onUsarOutroCodigo }: Props) {
+/** Folha com o código do paciente (QR grande para o laboratório). */
+export default function FolhaCodigo({ visivel, identidade, onFechar, onGuardarCopia }: Props) {
   const codigo = identidade ? formatarCodigo(identidade.codigo) : '';
-  const [digitado, setDigitado] = useState('');
-
-  // Ao fechar a folha, o campo volta vazio (o código digitado não fica na tela).
-  useEffect(() => {
-    if (!visivel) setDigitado('');
-  }, [visivel]);
 
   return (
     <Modal visible={visivel} animationType="slide" transparent onRequestClose={onFechar}>
@@ -37,7 +29,7 @@ export default function FolhaCodigo({ visivel, identidade, trocando, onFechar, o
           <View style={styles.alca} />
           <ScrollView contentContainerStyle={styles.conteudo}>
             <Text style={styles.titulo}>Seu código de paciente</Text>
-            <Text style={styles.texto}>Mostre este QR code no laboratório. Quem tem este código vê seus exames: não divulgue.</Text>
+            <Text style={styles.texto}>Mostre este QR code no laboratório para ele enviar os exames para você. Não divulgue: com ele dá para ver exames que ainda não chegaram ao seu celular.</Text>
 
             <View style={styles.qr}>
               {identidade ? <QrCodigo texto={codigo} tamanho={LADO_QR} /> : null}
@@ -51,29 +43,9 @@ export default function FolhaCodigo({ visivel, identidade, trocando, onFechar, o
             <View style={styles.troca}>
               <Text style={styles.subtitulo}>Trocou de celular?</Text>
               <Text style={styles.texto}>
-                Digite o código do celular antigo para ver os seus exames aqui. O código atual deste celular deixa de ser
-                usado: guarde uma cópia dele antes, se ele tiver exames.
+                Entre com o mesmo e-mail no celular novo: o código volta sozinho. Os exames voltam pelo backup do Google
+                Drive (em Conta e backup).
               </Text>
-              <TextInput
-                value={digitado}
-                onChangeText={setDigitado}
-                placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-                placeholderTextColor={cor.tinta3}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                autoComplete="off"
-                maxLength={40}
-                style={styles.campo}
-                accessibilityLabel="Código do celular antigo"
-              />
-              <Botao
-                titulo="Usar este código"
-                tipo="contorno"
-                onPress={() => onUsarOutroCodigo(digitado)}
-                desativado={!identidade || digitado.trim().length === 0}
-                carregando={trocando}
-                estilo={styles.usar}
-              />
             </View>
 
             <Botao titulo="Fechar" onPress={onFechar} estilo={styles.fechar} />
@@ -118,17 +90,5 @@ const styles = StyleSheet.create({
   },
   idAntigo: { fontFamily: fonte.regular, fontSize: 12, color: cor.tinta3, textAlign: 'center', marginBottom: 12 },
   troca: { marginTop: 24, paddingTop: 18, borderTopWidth: 1, borderColor: cor.linha },
-  campo: {
-    fontFamily: fonteMonoForte,
-    fontSize: 14,
-    color: cor.tinta,
-    minHeight: 44,
-    marginTop: 12,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: cor.bordaCampo,
-    borderRadius: raio,
-  },
-  usar: { marginTop: 10 },
   fechar: { marginTop: 24 },
 });

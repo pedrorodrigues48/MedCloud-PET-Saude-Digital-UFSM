@@ -1,9 +1,8 @@
 import * as FileSystem from 'expo-file-system/legacy';
 
+import { API_URL, chamarApi, ErroDaApi } from './api';
+import { emLotes, exameDoPendente, Pendente } from './caixa';
 import { supabase } from './supabase';
-
-// API do portal do laboratório (Vercel): leitura de PDF e link assinado do laudo.
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'https://med-cloud-pet-saude-digital-ufsm.vercel.app').replace(/\/$/, '');
 
 export type DadoClinico = {
   tipo?: 'lab' | 'pacs';
@@ -21,100 +20,116 @@ export type Exame = {
   data: string;
   timestamp: number;
   dadosClinicos: DadoClinico[] | null;
-  /** Arquivo baixado no celular (file://) ou, em exames de versões antigas, a URL pública antiga. */
+  /** Arquivo no celular (file://) ou, em exames de versões antigas, a URL pública antiga. */
   uri?: string;
-  /** true quando o exame veio do código novo: o PDF abre por link assinado. */
+  /** true quando o exame veio do laboratório pelo código do paciente. */
   doCodigo?: boolean;
   temLaudo?: boolean;
+  /** 'proprio': PDF que a pessoa anexou. Nunca vai para o servidor (só celular e Drive). */
+  origem?: 'proprio';
 };
 
-type LinhaExame = {
-  id: string;
-  categoria: string | null;
-  nome_arquivo: string | null;
-  dados_estruturados: DadoClinico[] | null;
-  created_at: string | null;
-  tem_laudo: boolean;
-};
-
-/** Exames do paciente no servidor. O banco só devolve as linhas deste código. */
-export async function buscarExamesDoServidor(codigo: string): Promise<Exame[]> {
-  const { data, error } = await supabase.rpc('exames_do_paciente', { p_codigo: codigo });
+/** Exames que o laboratório enviou e ainda não foram confirmados por este app. */
+export async function buscarPendentes(): Promise<Pendente[]> {
+  const { data, error } = await supabase.rpc('meus_exames_pendentes');
   if (error) throw new Error('Não foi possível buscar seus exames agora.');
-  return ((data ?? []) as LinhaExame[]).map((linha) => {
-    // Sem data no banco: não inventa "hoje" (a data mudaria a cada atualização e o exame pularia na lista).
-    const quando = linha.created_at ? new Date(linha.created_at) : null;
-    return {
-      id: String(linha.id),
-      nome: linha.nome_arquivo || 'Laudo_Medico.pdf',
-      categoria: linha.categoria || 'Outros',
-      data: quando ? quando.toLocaleDateString('pt-BR') : 'Sem data',
-      timestamp: quando ? quando.getTime() : 0,
-      dadosClinicos: Array.isArray(linha.dados_estruturados) ? linha.dados_estruturados : null,
-      doCodigo: true,
-      temLaudo: linha.tem_laudo,
-    };
-  });
+  return (data ?? []) as Pendente[];
 }
 
-async function arquivoExiste(uri: string | undefined): Promise<boolean> {
+export function arquivoDoExame(id: string): string {
+  return `${FileSystem.documentDirectory}laudo_${id.replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`;
+}
+
+/** O arquivo existe e não está vazio. */
+export async function arquivoValido(uri: string | undefined): Promise<boolean> {
   if (!uri || !uri.startsWith('file')) return false;
   try {
-    return (await FileSystem.getInfoAsync(uri)).exists;
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists && !info.isDirectory && (info.size ?? 0) > 0;
   } catch {
     return false;
   }
 }
 
-async function pedirLinkAssinado(codigo: string, exameId: string): Promise<string> {
-  const controle = new AbortController();
-  const limite = setTimeout(() => controle.abort(), 15_000);
-  let resposta: Response;
+/** Confere se o arquivo começa como PDF ("%PDF-"); página de erro com status 200 não passa. */
+export async function pareceUmPdf(uri: string): Promise<boolean> {
   try {
-    resposta = await fetch(`${API_URL}/api/laudo-link`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ codigo, exameId }),
-      signal: controle.signal,
-    });
+    const inicio = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64, position: 0, length: 5 });
+    return inicio === 'JVBERi0='; // "%PDF-" em base64
   } catch {
-    throw new Error('Sem conexão com o servidor. Tente de novo.');
-  } finally {
-    clearTimeout(limite);
+    return false;
   }
-  if (!resposta.ok) {
-    throw new Error(resposta.status === 404 ? 'Laudo não encontrado.' : 'Não foi possível abrir o laudo agora. Tente de novo.');
+}
+
+/**
+ * Baixa um PDF para `destino` sem deixar arquivo pela metade: baixa num temporário, confere
+ * (status 200, não vazio, começa com %PDF-) e só então move. Lança erro se não deu.
+ */
+export async function baixarPdf(url: string, destino: string, cabecalhos?: Record<string, string>): Promise<string> {
+  const temporario = `${destino}.baixando`;
+  try {
+    const { status } = await FileSystem.downloadAsync(url, temporario, cabecalhos ? { headers: cabecalhos } : undefined);
+    if (status !== 200 || !(await arquivoValido(temporario)) || !(await pareceUmPdf(temporario))) {
+      throw new Error('Não foi possível baixar o PDF.');
+    }
+    await FileSystem.deleteAsync(destino, { idempotent: true });
+    await FileSystem.moveAsync({ from: temporario, to: destino });
+    return destino;
+  } catch (erro) {
+    await FileSystem.deleteAsync(temporario, { idempotent: true }).catch(() => undefined);
+    throw erro instanceof Error && erro.message === 'Não foi possível baixar o PDF.'
+      ? erro
+      : new Error('Não foi possível baixar o PDF. Confira a internet e o espaço livre.');
   }
-  const { url } = await resposta.json();
+}
+
+/** Baixa o PDF de um exame da caixa para o celular. */
+async function baixarPdfDaCaixa(id: string): Promise<string> {
+  const { url } = await chamarApi<{ url?: unknown }>('/api/caixa/laudo-link', { exameId: id });
   if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error('Resposta inválida do servidor.');
-  return url;
+  return baixarPdf(url, arquivoDoExame(id));
+}
+
+/** Recebe um exame da caixa: baixa o PDF (se tem) e devolve o exame pronto para guardar. */
+export async function receberDaCaixa(p: Pendente): Promise<Exame> {
+  const uri = p.tem_laudo ? await baixarPdfDaCaixa(String(p.id)) : undefined;
+  return exameDoPendente(p, uri);
+}
+
+/** Avisa que os exames já estão guardados no celular: o servidor apaga as linhas e os PDFs. */
+export async function confirmarRecebidos(ids: string[]): Promise<void> {
+  for (const lote of emLotes(ids)) {
+    await chamarApi('/api/caixa/confirmar', { exameIds: lote });
+  }
 }
 
 /**
  * Garante uma cópia do PDF no celular e devolve o caminho local (file://).
- * Exame do código novo: pede um link assinado de 5 minutos e baixa.
- * Exame antigo (URL pública): tenta baixar; deixa de funcionar quando o bucket fica privado.
+ * Exame ainda na caixa: baixa por link de 5 minutos. Exame antigo (URL pública): tenta baixar.
  */
-export async function garantirPdfLocal(codigo: string, exame: Exame): Promise<string> {
-  if (await arquivoExiste(exame.uri)) return exame.uri as string;
+export async function garantirPdfLocal(exame: Exame): Promise<string> {
+  if (await arquivoValido(exame.uri)) return exame.uri as string;
+  if (exame.origem === 'proprio') throw new Error('O arquivo deste PDF não está mais neste celular. Restaure o backup do Drive.');
 
-  let origem: string;
   if (exame.doCodigo) {
     if (exame.temLaudo === false) throw new Error('Este exame não tem PDF.');
-    origem = await pedirLinkAssinado(codigo, exame.id);
-  } else if (exame.uri && exame.uri.startsWith('https://')) {
-    origem = exame.uri;
-  } else {
-    throw new Error('O PDF deste exame não está mais disponível. Peça ao laboratório para reenviar.');
+    try {
+      return await baixarPdfDaCaixa(exame.id);
+    } catch (erro) {
+      if (erro instanceof ErroDaApi && erro.status === 404) {
+        throw new Error('O PDF não está neste celular e já saiu do servidor. Restaure o backup do Drive ou peça ao laboratório.');
+      }
+      throw erro;
+    }
   }
-
-  const destino = `${FileSystem.documentDirectory}laudo_${exame.id.replace(/[^A-Za-z0-9_-]/g, '_')}.pdf`;
-  const { status, uri } = await FileSystem.downloadAsync(origem, destino);
-  if (status !== 200) {
-    await FileSystem.deleteAsync(uri, { idempotent: true });
-    throw new Error('Não foi possível baixar o PDF.');
+  if (exame.uri && exame.uri.startsWith('https://')) {
+    try {
+      return await baixarPdf(exame.uri, arquivoDoExame(exame.id));
+    } catch {
+      // a URL antiga não responde mais
+    }
   }
-  return uri;
+  throw new Error('O PDF deste exame não está mais disponível. Peça ao laboratório para reenviar.');
 }
 
 /** Lê os valores do PDF na API do portal (mesma leitura que o laboratório usa). */

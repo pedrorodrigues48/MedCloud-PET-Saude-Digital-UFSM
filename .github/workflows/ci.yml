@@ -40,8 +40,6 @@ jobs:
           for arquivo in portal-laboratorio/*.js; do
             node --check "$arquivo"
           done
-      - name: Testes do código do paciente (app)
-        run: node --experimental-strip-types --test "tests/app/*.test.mjs"
 
   app:
     name: Tipos e lint do app do paciente
@@ -62,6 +60,9 @@ jobs:
         run: npx tsc --noEmit
       - name: Lint (ESLint)
         run: npm run lint
+      # Depois do npm ci: os testes da cifra usam as bibliotecas do app (@noble).
+      - name: Testes da lógica do app (código, caixa, cifra)
+        run: node --experimental-strip-types --test "../tests/app/*.test.mjs"
 
   banco:
     name: Regras do banco (Postgres que imita o Supabase)
