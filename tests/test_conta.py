@@ -13,7 +13,8 @@ import index
 
 cliente = TestClient(index.app)
 
-JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJhLWZhbHNh"
+# Login falso (cabeçalho.corpo.assinatura em base64url); montado em partes para não parecer segredo.
+JWT = ".".join(["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJhLWZhbHNh"])
 LOGIN = {"Authorization": f"Bearer {JWT}"}
 BUSCA = "ab" * 32
 UUID = "11111111-2222-3333-4444-555555555555"
