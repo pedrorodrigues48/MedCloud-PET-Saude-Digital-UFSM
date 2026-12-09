@@ -1,0 +1,4 @@
+# Falsos positivos conhecidos do gitleaks (formato: commit:arquivo:regra:linha).
+# Login falso dos testes da API (assinatura "assinatura-falsa"), não é segredo; o teste hoje monta
+# esse texto em partes para não parecer um token.
+23bc83259ad0214eadf35fbd895970855f0ea8eb:tests/test_conta.py:jwt:16

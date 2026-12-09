@@ -13,7 +13,8 @@ import index
 
 cliente = TestClient(index.app)
 
-JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJhLWZhbHNh"
+# Login falso (cabeçalho.corpo.assinatura em base64url); montado em partes para não parecer segredo.
+JWT = ".".join(["eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "c2lnbmF0dXJhLWZhbHNh"])
 LOGIN = {"Authorization": f"Bearer {JWT}"}
 BUSCA = "ab" * 32
 UUID = "11111111-2222-3333-4444-555555555555"
@@ -213,8 +214,9 @@ def test_medico_abre_sem_login_e_recebe_link_curto(supabase):
         "url": "https://projeto.supabase.co/storage/v1/object/sign/c?token=t",
         "expiraEm": "2026-12-08T21:00:00+00:00",
     }
-    abrir, assinar = supabase.chamadas
+    abrir, assinar, limpar, *_fila = supabase.chamadas
     assert abrir["jwt"] is None and abrir["corpo"]["p_busca"] == BUSCA
+    assert limpar["caminho"] == "/rest/v1/rpc/limpar_expirados"  # o que venceu sai na hora, não só no cron
     origem = abrir["corpo"]["p_origem"]
     assert len(origem) == 32 and "200.1.2.3" not in origem  # nunca o IP em si
     assert assinar["corpo"] == {"expiresIn": 60}

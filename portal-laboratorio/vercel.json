@@ -92,5 +92,11 @@
       "path": "/api/limpeza",
       "schedule": "0 7 * * *"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/limpeza",
+      "schedule": "0 7 * * *"
+    }
   ]
 }
