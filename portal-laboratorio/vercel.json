@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
     {
       "source": "/supabase/:match*",
@@ -38,6 +43,12 @@
           "value": "max-age=63072000; includeSubDomains"
         }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/limpeza",
+      "schedule": "0 7 * * *"
     }
   ]
 }

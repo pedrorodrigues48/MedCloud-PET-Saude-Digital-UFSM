@@ -139,6 +139,57 @@ passo 1 com o e-mail dela. Tirar alguém do laboratório: apagar a marca e sair 
 Funções só da API (chave secreta): `abrir_compartilhamento`, `limpar_expirados`,
 `arquivos_para_apagar`, `arquivos_apagados`. Testes: `bash supabase/testes/rodar.sh` (também no CI).
 
+### API (Vercel)
+
+Rotas em `portal-laboratorio/api/_conta.py`. O paciente manda o próprio login (JWT); a API o repassa
+ao banco com a chave publicável, e **o banco** confere o dono. A chave secreta só assina links,
+apaga arquivos, apaga o login e chama as funções reservadas.
+
+| Rota | Quem | O que faz |
+| --- | --- | --- |
+| `POST /api/caixa/laudo-link` | paciente logado | link de 5 min do PDF de um exame pendente |
+| `POST /api/caixa/confirmar` | paciente logado | apaga as linhas e os PDFs dos exames já salvos no celular |
+| `POST /api/compartilhamento` | paciente logado | cria o compartilhamento e devolve o link de envio do arquivo cifrado |
+| `POST /api/compartilhamento/encerrar` | paciente logado | encerra antes da hora e apaga o arquivo |
+| `POST /api/compartilhamento/abrir` | médico, sem login | link de 60 s do arquivo cifrado (limite por origem) |
+| `POST /api/conta/apagar` | paciente logado | apaga tudo no servidor e o login |
+| `GET /api/limpeza` | Vercel Cron (`CRON_SECRET`) | diária: vencidos, 30 dias, fila de arquivos e sobras com mais de 3 h no bucket `compartilhamentos` |
+
+Variáveis na Vercel: `SUPABASE_SECRET_KEY` (já existe) e `CRON_SECRET` (nova, 32+ caracteres
+aleatórios; a Vercel manda no cabeçalho do cron). Opcionais: `SUPABASE_PUBLISHABLE_KEY` e
+`ORIGEM_SECRET` (chave do HMAC do IP; sem ela, usa a chave secreta).
+
+Quanto tempo um arquivo cifrado fica no storage: cada novo compartilhamento já vence e apaga os
+antigos (`limpar_expirados`); sem movimento, a limpeza diária apaga. Um envio atrasado (o link de
+envio vale 2 h) que chega depois de o compartilhamento sumir vira sobra e sai na limpeza seguinte.
+A função da API tem até 60 s (`maxDuration` no `vercel.json`); a limpeza para em 40 s e continua
+no dia seguinte.
+
+### Compartilhamento com o médico: formato e ameaças
+
+**Formato** (o app e a página do médico seguem exatamente isto):
+
+- Código curto: 16 caracteres base32 Crockford (80 bits, aleatórios no celular), mostrado como
+  `XXXX-XXXX-XXXX-XXXX`. O QR é `https://<portal>/medico.html#<código>`: o que vem depois do `#` não é
+  enviado ao servidor por nenhum navegador.
+- HKDF-SHA256 com o código normalizado (maiúsculas, sem hífen) como segredo e sal
+  `medcloud-compartilhamento-v1`: `info = "chave"` dá os 32 bytes da chave AES-256-GCM;
+  `info = "busca"` dá 32 bytes que, em hex, são o identificador de busca enviado à API (o banco
+  guarda só o SHA-256 dele).
+- Arquivo: `0x01` (versão) + IV de 12 bytes aleatórios + texto cifrado com a etiqueta GCM de 16
+  bytes. O texto é o JSON dos exames escolhidos, com os PDFs em base64.
+
+**Ameaças e o que segura:**
+
+| Ameaça | Defesa |
+| --- | --- |
+| Quem lê o servidor (Vercel, Supabase, backup) lê os exames compartilhados | Só existe o arquivo cifrado; a chave sai do código, que nunca chega ao servidor (no QR, vai depois do `#`). |
+| Adivinhar um código pela página do médico | 80 bits; 20 erros em 15 min bloqueiam a origem (HMAC do IP; IPv6 contado por /64); 30 min de validade. |
+| Força bruta fora do ar com o banco e o arquivo vazados | 2^80 tentativas de HKDF/SHA-256 por código; inviável antes de o arquivo sumir. |
+| Link copiado ou repassado | Vale 30 min, no máximo 50 aberturas; o paciente vê cada abertura e pode encerrar antes. |
+| Médico guarda o que viu | Fora do alcance técnico: a página não salva nada e limpa a tela ao vencer, mas uma captura de tela sempre é possível. Fica no aviso de privacidade. |
+| Paciente sem conta, conta de laboratório, login anônimo | O banco recusa (`exige_paciente_logado`). |
+
 Depois que o app 2.0.0 sair de uso, um passo futuro fecha `exames_do_paciente(codigo)` para
 `anon`: o código vira só um endereço, e ler exame passa a exigir login.
 
